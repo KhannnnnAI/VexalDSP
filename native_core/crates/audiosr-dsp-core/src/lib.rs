@@ -1,4 +1,4 @@
-//! AudioSR Studio Unified Rust DSP Core
+//! VexalDSP Unified Rust DSP Core
 //! Single Source of Truth shared between:
 //! - Python AI Backend (`audiosr_native.pyd` via PyO3)
 //! - C# Avalonia Desktop UI (`audiosr_ffi.dll` via C-ABI `[LibraryImport]`)
@@ -36,7 +36,7 @@ pub fn engine_capabilities() -> String {
         features.join("+")
     };
     format!(
-        "AudioSR Rust Core v{} ({} | {} threads)",
+        "VexalDSP Rust Core v{} ({} | {} threads)",
         env!("CARGO_PKG_VERSION"),
         simd,
         rayon::current_num_threads()

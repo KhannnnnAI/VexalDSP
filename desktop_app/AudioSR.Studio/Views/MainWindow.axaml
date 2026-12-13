@@ -6,7 +6,7 @@
         xmlns:ic="using:FluentIcons.Avalonia"
         x:Class="AudioSR.Studio.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="AudioSR Studio Pro — Mastering &amp; AI Super-Resolution Console"
+        Title="VexalDSP — AI Audio Super-Resolution, Mastering &amp; Real-Time Stems Console"
         Width="1500"
         Height="930"
         MinWidth="1200"
@@ -46,7 +46,7 @@
                              HorizontalAlignment="Center"
                              VerticalAlignment="Center" />
             </Border>
-            <TextBlock Text="AUDIOSR" FontSize="12" FontWeight="Bold" LetterSpacing="1.3" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBlock Text="VEXALDSP" FontSize="12" FontWeight="Bold" LetterSpacing="1.3" VerticalAlignment="Center" Margin="0,0,6,0" />
 
             <Border Background="{DynamicResource StudioLcdBgBrush}"
                     BorderBrush="{DynamicResource StudioBorderSubtleBrush}"

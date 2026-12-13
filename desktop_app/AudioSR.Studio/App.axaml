@@ -5,7 +5,7 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://AudioSR.Studio/Styles/StudioTokens.axaml" />
+        <ResourceInclude Source="avares://VexalDSP/Styles/StudioTokens.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>
@@ -13,6 +13,6 @@
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
-    <StyleInclude Source="avares://AudioSR.Studio/Styles/StudioControls.axaml" />
+    <StyleInclude Source="avares://VexalDSP/Styles/StudioControls.axaml" />
   </Application.Styles>
 </Application>

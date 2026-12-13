@@ -8,10 +8,11 @@
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <AssemblyName>AudioSR.Studio</AssemblyName>
+    <AssemblyName>VexalDSP</AssemblyName>
     <RootNamespace>AudioSR.Studio</RootNamespace>
+    <Product>VexalDSP</Product>
     <Version>3.0.0</Version>
-    <Authors>AudioSR Studio Pro</Authors>
+    <Authors>VexalDSP</Authors>
   </PropertyGroup>
 
   <ItemGroup>

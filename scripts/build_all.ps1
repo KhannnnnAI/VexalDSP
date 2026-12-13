@@ -10,7 +10,7 @@ $env:PATH = "$env:USERPROFILE\.cargo\bin;" + $env:PATH
 $env:VIRTUAL_ENV = $VenvDir
 
 Write-Host "=======================================================" -ForegroundColor Cyan
-Write-Host "  AUDIOSR STUDIO TRI-NATIVE BUILD (RUST + C# + PYTHON) " -ForegroundColor Cyan
+Write-Host "  VEXALDSP TRI-NATIVE BUILD (RUST + C# + PYTHON)       " -ForegroundColor Cyan
 Write-Host "=======================================================" -ForegroundColor Cyan
 
 Write-Host "`n[1/3] Building Rust FFI DLL (audiosr_ffi.dll, Release AVX2+FMA)..." -ForegroundColor Yellow
@@ -33,8 +33,8 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet build failed" }
 
 Write-Host "`n[OK] Verifying Rust Core + Python Sidecar + C# Binaries..." -ForegroundColor Green
 & (Join-Path $VenvDir "Scripts\python.exe") -c "import audiosr_native; print('Python Native:', audiosr_native.engine_info())"
-Get-Item (Join-Path $RepoRoot "desktop_app\AudioSR.Studio\bin\Release\net10.0\AudioSR.Studio.exe"),
+Get-Item (Join-Path $RepoRoot "desktop_app\AudioSR.Studio\bin\Release\net10.0\VexalDSP.exe"),
          (Join-Path $RepoRoot "desktop_app\AudioSR.Studio\bin\Release\net10.0\audiosr_ffi.dll") |
     Format-Table Name, Length, LastWriteTime
 
-Write-Host "`nBUILD COMPLETE! Launch via Launch_AudioSR_Studio.bat" -ForegroundColor Green
+Write-Host "`nBUILD COMPLETE! Launch via Launch_VexalDSP.bat" -ForegroundColor Green

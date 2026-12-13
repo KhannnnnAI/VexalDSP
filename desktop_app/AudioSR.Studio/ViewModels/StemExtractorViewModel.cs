@@ -296,7 +296,7 @@ public sealed partial class StemExtractorViewModel : ObservableObject, IDisposab
         if (!string.IsNullOrWhiteSpace(p) && File.Exists(p))
             SetInputFile(p);
         else
-            ErrorText = "Chưa có bài nhạc nào đang nạp trong AudioSR Studio.";
+            ErrorText = "Chưa có bài nhạc nào đang nạp trong VexalDSP.";
     }
 
     [RelayCommand]

@@ -1,5 +1,5 @@
 """
-Acoustic Impulse Response (IR) Synthesizer v3.0 — AudioSR Studio Pro
+Acoustic Impulse Response (IR) Synthesizer v3.0 — VexalDSP
 3 standard monitoring environments: STUDIO — STAGE — CLUB.
 
 Design goals (anti-harshness):

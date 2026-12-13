@@ -1,6 +1,6 @@
-# AudioSR Studio Pro
+# VexalDSP
 
-**Tri-Native Audio Super-Resolution, Mastering, Club/Stage Acoustic QC, Real-Time Live Stems & Sample Extractor Suite for Windows.**
+**Tri-Native AI Audio Super-Resolution, Mastering, Club/Stage Acoustic QC, Real-Time Live Stems & Sample Extractor Suite for Windows.**
 
 Built with a unified 3-layer native architecture:
 - **Desktop UI & Audio I/O**: C# / **.NET 10** + **Avalonia UI 12** + **NAudio** (WASAPI Shared/Exclusive, ASIO, Dual-Out Booth/Cue, Windows 11 Process-Exclude Loopback)
@@ -41,7 +41,7 @@ Built with a unified 3-layer native architecture:
 │   └── ...                         # AudioSR inference, Hybrid Fusion, Club QC
 ├── assets/ir/                      # Club & Stage Impulse Responses + presets.json
 ├── scripts/build_all.ps1           # Unified Tri-Native build script (Rust + Python + C#)
-└── Launch_AudioSR_Studio.bat       # One-click build-if-needed & launch script
+└── Launch_VexalDSP.bat             # One-click build-if-needed & launch script
 ```
 
 ---
@@ -62,8 +62,10 @@ Built with a unified 3-layer native architecture:
      - `Demucs_Models/v3_v4_repo/955717e8-8726e21a.th` (HTDemucs v4 4-stem)
      - `MDX_Net_Models/UVR-MDX-NET-Inst_HQ_3.onnx` (MDX-Net Inst HQ3)
    - For true `-∞ dB` zero-bleed Live Stems routing, installing [VB-CABLE](https://vb-audio.com/Cable/) is automatically detected; otherwise Zero-Driver Deep Sub-Audible Lock (`<= -110 dB`) activates out of the box.
-4. **Build & Launch**:
+4. **Clone, Build & Launch**:
    ```powershell
+   git clone https://github.com/KhannnnnAI/VexalDSP.git
+   cd VexalDSP
    .\scripts\build_all.ps1
-   .\Launch_AudioSR_Studio.bat
+   .\Launch_VexalDSP.bat
    ```

@@ -21,7 +21,7 @@
               </StackPanel>
             </Button>
             <Button Classes="hw-btn" Command="{Binding UseCurrentStudioTrackCommand}" Padding="8,5" FontSize="10"
-                    ToolTip.Tip="Lấy trực tiếp bài nhạc đang nạp trong AudioSR Studio">
+                    ToolTip.Tip="Lấy trực tiếp bài nhạc đang nạp trong VexalDSP">
               <TextBlock Text="USE STUDIO TRACK" />
             </Button>
           </StackPanel>

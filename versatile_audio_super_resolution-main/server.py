@@ -1,5 +1,5 @@
 """
-AudioSR Studio Pro — Pure Local Native AI/DSP Sidecar Server.
+VexalDSP — Pure Local Native AI/DSP Sidecar Server.
 Serves ONLY the C# Avalonia 12 Native Desktop Studio over local loopback (127.0.0.1):
 - Zero HTML / Zero Browser / Zero Gradio / Zero Multipart Upload overhead
 - Zero-Copy Local File Paths (/api/v2/*-local)
@@ -158,7 +158,7 @@ except Exception:
     _HAS_RUST_DSP = False
     _RUST_ENGINE_INFO = "Python Fallback"
 
-app = FastAPI(title="AudioSR Studio Native AI Sidecar", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="VexalDSP Native AI Sidecar", docs_url=None, redoc_url=None, openapi_url=None)
 
 TEMP_DIR = os.path.join(_THIS_DIR, "temp_audio")
 OUTPUT_DIR = os.path.join(_THIS_DIR, "output")
@@ -1255,7 +1255,7 @@ async def ws_live_stems(websocket: WebSocket):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AudioSR Studio Native AI/DSP Local Sidecar")
+    parser = argparse.ArgumentParser(description="VexalDSP Native AI/DSP Local Sidecar")
     parser.add_argument("--host", default="127.0.0.1", help="Local loopback host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=7860, help="Local RPC port (default: 7860)")
     parser.add_argument("--parent-pid", type=int, default=0, help="Hosting C# Avalonia PID watchdog")
@@ -1265,7 +1265,7 @@ def main():
         _start_parent_pid_watchdog(args.parent_pid)
 
     print(f"\n=======================================================")
-    print(f"🚀 AUDIOSR STUDIO TRI-NATIVE AI SIDECAR (ZERO-HTML)")
+    print(f"🚀 VEXALDSP TRI-NATIVE AI SIDECAR (ZERO-HTML)")
     print(f"🦀 DSP Core:  {_RUST_ENGINE_INFO}")
     print(f"🌐 Local IPC: http://{args.host}:{args.port}")
     print(f"📁 Output:    {OUTPUT_DIR}")
