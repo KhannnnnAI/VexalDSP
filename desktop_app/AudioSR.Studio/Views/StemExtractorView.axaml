@@ -1,0 +1,301 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AudioSR.Studio.ViewModels"
+             xmlns:ctrl="using:AudioSR.Studio.Controls"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="AudioSR.Studio.Views.StemExtractorView"
+             x:DataType="vm:StemExtractorViewModel">
+
+  <!-- TAB SAMPLES (MODULE 2): STUDIO STEM SEPARATOR & SAMPLE PACK SLICER -->
+  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="10,8,10,8">
+
+    <!-- ==================== ROW 0: SOURCE TRACK + UVR MODEL PRESET + EXTRACT CTA ==================== -->
+    <Border Grid.Row="0" Classes="studio-rack" Padding="10,7">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Classes="violet-cta" Click="OnLoadAudioFileClick" Padding="10,5">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ic:SymbolIcon Symbol="FolderOpen" FontSize="12.5" />
+                <TextBlock Text="LOAD TRACK" FontWeight="SemiBold" FontSize="10.5" />
+              </StackPanel>
+            </Button>
+            <Button Classes="hw-btn" Command="{Binding UseCurrentStudioTrackCommand}" Padding="8,5" FontSize="10"
+                    ToolTip.Tip="Lấy trực tiếp bài nhạc đang nạp trong AudioSR Studio">
+              <TextBlock Text="USE STUDIO TRACK" />
+            </Button>
+          </StackPanel>
+
+          <Border Grid.Column="1" Classes="lcd-display" Padding="10,4" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0" Text="{Binding InputFileName}" Classes="mono-val" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding TrackMetaSummary}" Classes="mono-val" FontSize="9.8" Foreground="{DynamicResource StudioCyanBrush}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+
+          <ComboBox Grid.Column="2"
+                    ItemsSource="{Binding PresetOptions}"
+                    SelectedIndex="{Binding SelectedPresetIndex}"
+                    MinWidth="310"
+                    MinHeight="28"
+                    Padding="8,3"
+                    FontSize="10.5" />
+
+          <Button Grid.Column="3"
+                  Classes="violet-cta"
+                  Command="{Binding ExtractStemsCommand}"
+                  IsEnabled="{Binding !IsSeparating}"
+                  Padding="14,6">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ic:SymbolIcon Symbol="Sparkle" IconVariant="Filled" FontSize="13" />
+              <TextBlock Text="EXTRACT STEMS" FontWeight="Bold" FontSize="11" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <!-- Status / Options / Progress Bar -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <CheckBox IsChecked="{Binding UseProgressive}" Content="Progressive (Nghe ngay sau ~2s)" FontSize="10" />
+            <CheckBox IsChecked="{Binding UseResidual}" Content="Phase-Exact Residual (Null-Sum 100%)" FontSize="10"
+                      ToolTip.Tip="Bảo toàn chính xác 100% pha &amp; sub-bass khi toàn bộ stem đều đang bật" />
+          </StackPanel>
+
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="2" VerticalAlignment="Center">
+            <TextBlock Grid.Row="0" Text="{Binding SeparationStageText}" FontSize="10" Foreground="{DynamicResource StudioTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+            <ProgressBar Grid.Row="1" Minimum="0" Maximum="1" Value="{Binding SeparationProgress}" Height="4"
+                         Foreground="{DynamicResource StudioPrimaryBrush}" Background="#22FFFFFF" />
+          </Grid>
+
+          <Border Grid.Column="2" Classes="lcd-display" Padding="8,3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding UvrStatusText}" Classes="mono-val" FontSize="9.3" Foreground="{DynamicResource StudioGreenBrush}" />
+          </Border>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <!-- ==================== ROW 1: SYNCHRONIZED MULTI-STEM TRANSPORT & A-B LOOP BAR ==================== -->
+    <Border Grid.Row="1" Classes="studio-well" Padding="10,6">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <!-- Play / Stop / Unmute All -->
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="violet-cta" Command="{Binding TogglePlayPauseCommand}" IsEnabled="{Binding HasStemsLoaded}" Padding="10,4">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="Play" FontSize="12" IsVisible="{Binding !IsPlaying}" />
+              <ic:SymbolIcon Symbol="Pause" FontSize="12" IsVisible="{Binding IsPlaying}" />
+              <TextBlock Text="PLAY / PAUSE" FontSize="10" FontWeight="Bold" />
+            </StackPanel>
+          </Button>
+          <Button Classes="hw-btn" Command="{Binding StopPlaybackCommand}" IsEnabled="{Binding HasStemsLoaded}" Padding="8,4" FontSize="10" Content="STOP" />
+          <Button Classes="hw-btn" Command="{Binding ResetAllStemsCommand}" IsEnabled="{Binding HasStemsLoaded}" Padding="8,4" FontSize="10" Content="ALL ON" />
+        </StackPanel>
+
+        <!-- Synchronized Playhead + Progressive Ready Scrubber -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="2" VerticalAlignment="Center">
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+            <TextBlock Grid.Column="0" Text="{Binding CurrentTimeText}" Classes="mono-val" FontSize="10" Foreground="{DynamicResource StudioCyanBrush}" />
+            <TextBlock Grid.Column="1" Text="{Binding LoopRangeText}" Classes="mono-val" FontSize="9.5" HorizontalAlignment="Center" Foreground="{DynamicResource StudioAmberBrush}" />
+            <TextBlock Grid.Column="2" Text="{Binding TotalTimeText}" Classes="mono-val" FontSize="10" Foreground="{DynamicResource StudioTextSecondaryBrush}" />
+          </Grid>
+          <Grid Grid.Row="1">
+            <ProgressBar Minimum="0" Maximum="1" Value="{Binding ReadyProgress}" Height="6" Foreground="#3306B6D4" Background="#1AFFFFFF" VerticalAlignment="Center" />
+            <Slider x:Name="StemSeekSlider"
+                    Minimum="0"
+                    Maximum="1"
+                    Value="{Binding PlaybackProgress, Mode=OneWay}"
+                    IsEnabled="{Binding HasStemsLoaded}"
+                    PointerReleased="OnSeekSliderPointerReleased"
+                    VerticalAlignment="Center" />
+          </Grid>
+        </Grid>
+
+        <!-- A-B Region & BPM Bar Snap -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <ToggleButton Classes="hw-toggle amber" IsChecked="{Binding IsLoopEnabled}" Padding="8,4" FontSize="10" Content="LOOP A-B" />
+          <Button Classes="hw-btn" Command="{Binding SetLoopACommand}" Padding="7,4" FontSize="9.5" Content="SET A" />
+          <Button Classes="hw-btn" Command="{Binding SetLoopBCommand}" Padding="7,4" FontSize="9.5" Content="SET B" />
+          <Button Classes="hw-btn" Command="{Binding SnapLoopBarsCommand}" CommandParameter="2" Padding="6,4" FontSize="9.5" Content="2B" ToolTip.Tip="Chọn nhanh 2 Bar theo BPM" />
+          <Button Classes="hw-btn" Command="{Binding SnapLoopBarsCommand}" CommandParameter="4" Padding="6,4" FontSize="9.5" Content="4B" ToolTip.Tip="Chọn nhanh 4 Bar theo BPM" />
+          <Button Classes="hw-btn" Command="{Binding SnapLoopBarsCommand}" CommandParameter="8" Padding="6,4" FontSize="9.5" Content="8B" ToolTip.Tip="Chọn nhanh 8 Bar theo BPM" />
+        </StackPanel>
+
+        <!-- Export Active Mix / Region -->
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <Button Classes="hw-btn" Command="{Binding ExportAbRegionCommand}" IsEnabled="{Binding HasStemsLoaded}" Padding="8,4" FontSize="9.8"
+                  Content="EXPORT A-B" ToolTip.Tip="Xuất đoạn vùng A-B theo đúng các stem đang bật" />
+          <Button Classes="hw-btn" Command="{Binding ExportLiveMixCommand}" IsEnabled="{Binding HasStemsLoaded}" Padding="8,4" FontSize="9.8"
+                  Content="EXPORT MIX" ToolTip.Tip="Xuất toàn bài theo đúng tổ hợp stem đang bật/tắt" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ==================== ROW 2: MULTI-LANE STEM MIXER DECK (LEFT) + SAMPLE SLICER & PAD GRID (RIGHT) ==================== -->
+    <Grid Grid.Row="2" ColumnDefinitions="1.18*,0.82*" ColumnSpacing="10">
+
+      <!-- LEFT: MULTI-LANE STEM MIXER (0ms CLICK-FREE MUTE / SOLO / GAIN / PAN / SEND TO AUDIOSR) -->
+      <Border Grid.Column="0" Classes="studio-rack" Padding="10,8">
+        <Grid RowDefinitions="Auto,*" RowSpacing="8">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <ic:SymbolIcon Symbol="LayerDiagonal" FontSize="13.5" Foreground="{DynamicResource StudioPrimaryBrush}" />
+              <TextBlock Text="MULTI-LANE STEM DECK (0 ms CLICK-FREE RUST MIXER)" Classes="rack-header" FontSize="10.5" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="Click nút SLICER trên làn bất kỳ để cắt One-Shot / Loop" FontSize="9.5" Foreground="{DynamicResource StudioTextMutedBrush}" VerticalAlignment="Center" />
+          </Grid>
+
+          <ScrollViewer Grid.Row="1">
+            <ItemsControl ItemsSource="{Binding Stems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StemLaneViewModel">
+                  <Border Classes="studio-well" Padding="10,8" Margin="0,0,0,7" CornerRadius="6">
+                    <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+                      <!-- Row 0: Name + Mute/Solo + Gain Fader + Live Peak + Actions -->
+                      <Grid Grid.Row="0" ColumnDefinitions="130,Auto,*,Auto" ColumnSpacing="8">
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                          <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="11.5" Foreground="{Binding AccentBrush}" />
+                          <TextBlock Text="{Binding MetricsText}" Classes="mono-val" FontSize="9" Foreground="{DynamicResource StudioTextMutedBrush}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <ToggleButton Classes="hw-toggle" IsChecked="{Binding IsActive}" Padding="9,4" FontSize="10" FontWeight="Bold" Content="ON" ToolTip.Tip="Bật / Tắt stem này tức thì (0 ms)" />
+                          <ToggleButton Classes="hw-toggle amber" IsChecked="{Binding IsSolo}" Padding="8,4" FontSize="10" FontWeight="Bold" Content="SOLO" ToolTip.Tip="Nghe riêng stem này" />
+                          <ToggleButton Classes="hw-toggle cyan" IsChecked="{Binding IsSliceTarget, Mode=OneWay}" Command="{Binding SelectAsSliceTargetCommand}" Padding="8,4" FontSize="9.5" Content="SLICE" ToolTip.Tip="Chọn stem này để cắt sample ở khung bên phải" />
+                        </StackPanel>
+
+                        <Grid Grid.Column="2" ColumnDefinitions="*,54" ColumnSpacing="6" VerticalAlignment="Center">
+                          <Slider Grid.Column="0" Minimum="-36" Maximum="6" Value="{Binding GainDb}" TickFrequency="3" VerticalAlignment="Center" />
+                          <Button Grid.Column="1" Classes="hw-btn" Command="{Binding ResetGainCommand}" Padding="4,2" FontSize="9.2" Content="{Binding GainLabel}" ToolTip.Tip="Double-click / Click để đưa Gain về 0 dB" />
+                        </Grid>
+
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <Button Classes="hw-btn" Command="{Binding ExportStemCommand}" Padding="7,4" FontSize="9.5" Content="WAV" ToolTip.Tip="Xuất riêng file WAV stem này" />
+                          <Button Classes="hw-btn" Command="{Binding SendToMasteringCommand}" Padding="7,4" FontSize="9.5" Content="→ SR" ToolTip.Tip="Gửi thẳng stem này sang tab MASTERING / AudioSR để upscale 48 kHz!" />
+                        </StackPanel>
+                      </Grid>
+
+                      <!-- Row 1: Real-time 60 FPS Stem Peak Bar -->
+                      <ProgressBar Grid.Row="1"
+                                   Minimum="0"
+                                   Maximum="1"
+                                   Value="{Binding LivePeakLevel}"
+                                   Height="6"
+                                   Foreground="{Binding AccentBrush}"
+                                   Background="#1EFFFFFF" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- RIGHT: SAMPLE SLICER & ONE-SHOT / LOOP PAD AUDITION RACK -->
+      <Border Grid.Column="1" Classes="studio-rack" Padding="10,8">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <ic:SymbolIcon Symbol="Cut" FontSize="13.5" Foreground="{DynamicResource StudioCyanBrush}" />
+              <TextBlock Text="SAMPLE SLICER &amp; ONE-SHOT PACK EXTRACTOR" Classes="rack-header" FontSize="10.5" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Classes="violet-cta" Command="{Binding DetectSlicesCommand}" IsEnabled="{Binding !IsSlicing}" Padding="10,4">
+              <TextBlock Text="AUTO SLICE" FontSize="10" FontWeight="Bold" />
+            </Button>
+          </Grid>
+
+          <!-- Slicer Controls -->
+          <Border Grid.Row="1" Classes="studio-well" Padding="8,6">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox Grid.Column="0" ItemsSource="{Binding SliceModeOptions}" SelectedIndex="{Binding SliceModeIndex}" MinHeight="26" FontSize="10.2" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding ExportFormatOptions}" SelectedIndex="{Binding ExportFormatIndex}" MinHeight="26" MinWidth="112" FontSize="10" />
+              </Grid>
+
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <!-- Sensitivity slider (Transient mode) -->
+                <Grid Grid.Column="0" IsVisible="{Binding IsTransientMode}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                  <TextBlock Grid.Column="0" Text="Độ nhạy" FontSize="10" VerticalAlignment="Center" />
+                  <Slider Grid.Column="1" Minimum="0.1" Maximum="0.95" Value="{Binding SliceSensitivity}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding SliceSensitivity, StringFormat='{}{0:P0}'}" Classes="mono-val" FontSize="9.5" VerticalAlignment="Center" />
+                </Grid>
+
+                <!-- Bars per slice (BPM Grid mode) -->
+                <StackPanel Grid.Column="0" IsVisible="{Binding IsBarMode}" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <TextBlock Text="Độ dài Loop:" FontSize="10" VerticalAlignment="Center" />
+                  <ComboBox ItemsSource="{Binding BarsPerSliceOptions}" SelectedIndex="{Binding BarsPerSliceIndex}" MinHeight="26" FontSize="10" />
+                </StackPanel>
+
+                <CheckBox Grid.Column="1" IsChecked="{Binding NormalizeExport}" Content="Norm -0.5 dB" FontSize="9.8" VerticalAlignment="Center" />
+              </Grid>
+            </Grid>
+          </Border>
+
+          <!-- Sample Pad Audition Grid -->
+          <ScrollViewer Grid.Row="2">
+            <ItemsControl ItemsSource="{Binding DetectedSlices}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SampleSlicePadViewModel">
+                  <Border Classes="lcd-display" Width="178" Padding="8,6" CornerRadius="5">
+                    <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+                      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" FontSize="10.2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Classes="hw-btn" Command="{Binding ExportSingleCommand}" Padding="5,2" FontSize="8.8" Content="WAV" />
+                      </Grid>
+                      <TextBlock Grid.Row="1" Text="{Binding TimeRangeText}" Classes="mono-val" FontSize="9" Foreground="{DynamicResource StudioCyanBrush}" />
+                      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                        <TextBlock Grid.Column="0" Text="{Binding MetricsText}" Classes="mono-val" FontSize="8.5" Foreground="{DynamicResource StudioTextMutedBrush}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="violet-cta" Command="{Binding AuditionCommand}" Padding="7,2.5" FontSize="9" Content="▶ PLAY" />
+                      </Grid>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <!-- Export Sample Pack Bar -->
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <Button Grid.Column="0"
+                    Classes="violet-cta"
+                    Command="{Binding ExportSelectedSlicesCommand}"
+                    IsEnabled="{Binding HasSlices}"
+                    Padding="10,6"
+                    HorizontalAlignment="Stretch">
+              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                <ic:SymbolIcon Symbol="Save" FontSize="12.5" />
+                <TextBlock Text="EXPORT SELECTED SAMPLE PACK" FontWeight="Bold" FontSize="10.2" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="1"
+                    Classes="hw-btn"
+                    Command="{Binding OpenExportFolderCommand}"
+                    IsEnabled="{Binding HasExportDir}"
+                    Padding="9,6"
+                    Content="MỞ THƯ MỤC"
+                    FontSize="10" />
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- ==================== ROW 3: FEEDBACK / ERROR BANNER ==================== -->
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <TextBlock Grid.Column="0"
+                 Text="{Binding ExportStatusText}"
+                 IsVisible="{Binding ExportStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 FontSize="10.5"
+                 Foreground="{DynamicResource StudioGreenBrush}" />
+      <TextBlock Grid.Column="1"
+                 Text="{Binding ErrorText}"
+                 IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 FontSize="10.5"
+                 Foreground="{DynamicResource StudioRoseBrush}" />
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,1818 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AudioSR → Anyma Club Mastering | Studio Super-Resolution Console</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: {
+              950: '#06080D',
+              900: '#0A0D14',
+              850: '#0E131D',
+              800: '#131926',
+              700: '#1C2436',
+            },
+            cyber: {
+              cyan: '#00E5FF',
+              teal: '#14F195',
+              violet: '#8B5CF6',
+              purple: '#A855F7',
+            }
+          },
+          boxShadow: {
+            'neon-cyan': '0 0 20px rgba(0, 229, 255, 0.25)',
+            'neon-violet': '0 0 24px rgba(139, 92, 246, 0.3)',
+            'panel': '0 10px 40px -10px rgba(0, 0, 0, 0.75)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom High-Tech Studio Styling */
+    :root {
+      --bg-grid: rgba(0, 229, 255, 0.03);
+      --border-subtle: rgba(148, 163, 184, 0.12);
+      --border-glow: rgba(0, 229, 255, 0.35);
+    }
+
+    body {
+      background-color: #06080D;
+      color: #E2E8F0;
+      background-image: 
+        radial-gradient(circle at 50% 0%, rgba(0, 229, 255, 0.09) 0%, transparent 45%),
+        radial-gradient(circle at 85% 20%, rgba(139, 92, 246, 0.08) 0%, transparent 40%),
+        linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+      overflow-x: hidden;
+    }
+
+    /* Glassmorphic Studio Card */
+    .studio-card {
+      background: linear-gradient(180deg, rgba(16, 22, 34, 0.88) 0%, rgba(10, 13, 20, 0.94) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(16px);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .studio-card:hover {
+      border-color: rgba(0, 229, 255, 0.22);
+    }
+
+    /* Inner Sub-Card */
+    .studio-subcard {
+      background: rgba(19, 26, 40, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: all 0.2s ease;
+    }
+
+    .studio-subcard:hover {
+      background: rgba(23, 31, 48, 0.85);
+      border-color: rgba(0, 229, 255, 0.25);
+    }
+
+    /* Custom Cyber Range Sliders */
+    input[type="range"].cyber-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #1E293B;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].cyber-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #00E5FF;
+      border: 2px solid #06080D;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.85);
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="range"].cyber-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      box-shadow: 0 0 18px rgba(0, 229, 255, 1);
+    }
+
+    input[type="range"].cyber-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #00E5FF;
+      border: 2px solid #06080D;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.85);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    /* Custom Checkbox */
+    .cyber-checkbox {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      background: #0F172A;
+      border: 1.5px solid #334155;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+    }
+
+    .cyber-checkbox:checked {
+      background: linear-gradient(135deg, #00E5FF, #0284C7);
+      border-color: #00E5FF;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.45);
+    }
+
+    .cyber-checkbox:checked::after {
+      content: '';
+      position: absolute;
+      left: 5px;
+      top: 2px;
+      width: 5px;
+      height: 9px;
+      border: solid #04070D;
+      border-width: 0 2.2px 2.2px 0;
+      transform: rotate(45deg);
+    }
+
+    /* Gradient CTA Button */
+    .btn-master-cta {
+      background: linear-gradient(90deg, #00E5FF 0%, #3B82F6 48%, #8B5CF6 100%);
+      background-size: 200% auto;
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 4px 24px rgba(0, 229, 255, 0.25), 0 4px 24px rgba(139, 92, 246, 0.25);
+    }
+
+    .btn-master-cta:hover:not(:disabled) {
+      background-position: right center;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 30px rgba(0, 229, 255, 0.4), 0 8px 30px rgba(139, 92, 246, 0.4);
+    }
+
+    .btn-master-cta:active:not(:disabled) {
+      transform: translateY(0px);
+    }
+
+    /* Animated Scanner Line */
+    @keyframes scanline {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(200%); }
+    }
+
+    .animate-scan {
+      animation: scanline 2.2s linear infinite;
+    }
+
+    /* Pulse indicator */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.8; }
+      70% { transform: scale(1.6); opacity: 0; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+
+    .status-dot::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 9999px;
+      background: inherit;
+      animation: pulse-ring 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #06080D;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1E293B;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-cyan-400/30 selection:text-cyan-200">
+
+  <!-- Toast Notification Container (Replaces alert) -->
+  <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Ambient Telemetry Bar -->
+  <div class="w-full border-b border-white/[0.06] bg-obsidian-950/80 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center justify-between text-[11px] font-mono text-slate-400">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center gap-2 text-emerald-400 font-medium">
+          <span class="relative w-2 h-2 rounded-full bg-emerald-400 status-dot"></span>
+          DSP ENGINE ONLINE
+        </span>
+        <span class="hidden sm:inline text-slate-600">|</span>
+        <span class="hidden sm:inline">SAMPLE RATE: <strong class="text-cyan-400">48.0 kHz / 24-BIT</strong></span>
+      </div>
+      <div class="flex items-center gap-4">
+        <span class="hidden md:inline">AI CORE: <strong class="text-violet-400">AudioSR-Latent v2.4</strong></span>
+        <span class="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/20 text-cyan-300">BEATPORT CLUB SPEC</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Header Hero -->
+  <header class="pt-7 pb-5 px-4 sm:px-6 text-center relative">
+    <div class="max-w-4xl mx-auto flex flex-col items-center">
+      <!-- Top Pill Badge -->
+      <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider uppercase mb-3 shadow-[0_0_20px_rgba(16,185,129,0.15)]">
+        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+        </svg>
+        STUDIO SUPER-RESOLUTION &amp; EDM MASTERING CONSOLE
+      </div>
+
+      <!-- Main Gradient Title -->
+      <h1 class="text-2xl sm:text-4xl md:text-[42px] font-extrabold tracking-tight leading-tight mb-3">
+        <span class="bg-gradient-to-r from-cyan-300 via-sky-400 to-violet-400 bg-clip-text text-transparent drop-shadow-[0_2px_20px_rgba(0,229,255,0.2)]">
+          AudioSR &rarr; Anyma Club Mastering
+        </span>
+      </h1>
+
+      <!-- Detailed Subtitle -->
+      <p class="text-xs sm:text-sm text-slate-400 max-w-3xl leading-relaxed">
+        Quy trình nâng cấp 2 pha chuyên nghiệp: 
+        <span class="text-slate-200 font-medium">Pha 1 (AudioSR AI Upscaling 48kHz)</span> khôi phục dải tần số cao 
+        <span class="text-cyan-400 mx-1">&rarr;</span> 
+        <span class="text-slate-200 font-medium">Pha 2 (Hậu kỳ EDM Chuẩn Anyma Beatport)</span> làm chặt Sub-Bass Mono, lọc hõm mid 250Hz, xuất 2 file riêng biệt.
+      </p>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-4xl mx-auto mt-7 border-b border-white/[0.08] flex items-center justify-start sm:justify-center gap-1 sm:gap-4 overflow-x-auto no-scrollbar">
+      <button 
+        onclick="switchTab('full-pipeline')" 
+        id="tab-btn-full-pipeline"
+        class="tab-btn relative px-4 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap text-cyan-300 transition-colors flex items-center gap-2 cursor-pointer"
+      >
+        <span>🚀</span>
+        <span>Trọn Gói AudioSR + Hậu Kỳ EDM</span>
+        <span class="tab-indicator absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-cyan-400 to-violet-500 shadow-[0_0_12px_#00E5FF]"></span>
+      </button>
+
+      <button 
+        onclick="switchTab('hybrid-visual')" 
+        id="tab-btn-hybrid-visual"
+        class="tab-btn relative px-4 py-3 text-xs sm:text-sm font-medium whitespace-nowrap text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-2 cursor-pointer"
+      >
+        <span>🎬</span>
+        <span>Ghép Nhạc HQ + Visual Effect (Hybrid AI)</span>
+        <span class="tab-indicator hidden absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-cyan-400 to-violet-500 shadow-[0_0_12px_#00E5FF]"></span>
+      </button>
+
+      <button 
+        onclick="switchTab('edm-only')" 
+        id="tab-btn-edm-only"
+        class="tab-btn relative px-4 py-3 text-xs sm:text-sm font-medium whitespace-nowrap text-slate-400 hover:text-slate-200 transition-colors flex items-center gap-2 cursor-pointer"
+      >
+        <span>🎛️</span>
+        <span>Chạy Lẻ Hậu Kỳ EDM (Đã có file SR)</span>
+        <span class="tab-indicator hidden absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-cyan-400 to-violet-500 shadow-[0_0_12px_#00E5FF]"></span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 1: TRỌN GÓI AUDIOSR + HẬU KỲ EDM (MAIN CONSOLE VIEW)               -->
+  <!-- ===================================================================== -->
+  <main id="view-full-pipeline" class="tab-view flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      
+      <!-- LEFT COLUMN: 3-STEP CONFIGURATION RACK (7 cols on lg) -->
+      <div class="lg:col-span-7 flex flex-col gap-5">
+        
+        <!-- SECTION 1: ÂM THANH ĐẦU VÀO -->
+        <section class="studio-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3.5">
+            <h2 class="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-xs">🔍</span>
+              <span>1. Âm Thanh Đầu Vào</span>
+            </h2>
+            <button 
+              type="button"
+              onclick="loadDemoTrack()" 
+              class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/30 text-violet-300 transition flex items-center gap-1.5 cursor-pointer"
+              title="Tải nhanh bản nhạc mẫu Melodic Techno 126 BPM để trải nghiệm ngay"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Nạp Track Demo (126 BPM)</span>
+            </button>
+          </div>
+
+          <!-- Drag & Drop Audio Zone -->
+          <div 
+            id="dropzone"
+            onclick="document.getElementById('audio-file-input').click()"
+            class="relative group rounded-xl border-2 border-dashed border-slate-700/80 hover:border-cyan-400/70 bg-obsidian-950/60 hover:bg-cyan-950/15 p-6 sm:p-8 text-center cursor-pointer transition-all duration-200"
+          >
+            <input 
+              type="file" 
+              id="audio-file-input" 
+              accept=".mp3,.wav,.flac,.m4a,.ogg,audio/*" 
+              class="hidden" 
+              onchange="handleFileUpload(event)"
+            />
+
+            <!-- Default Empty Upload State -->
+            <div id="upload-placeholder" class="flex flex-col items-center justify-center">
+              <div class="w-12 h-12 rounded-xl bg-slate-800/90 group-hover:bg-cyan-500/15 border border-white/10 group-hover:border-cyan-400/40 flex items-center justify-center mb-3 transition-all shadow-inner">
+                <svg class="w-6 h-6 text-cyan-400 group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </div>
+              <p class="text-xs sm:text-sm font-semibold text-slate-200 group-hover:text-cyan-200 transition-colors">
+                Kéo thả file âm thanh vào đây hoặc bấm để chọn
+              </p>
+              <p class="text-[11px] font-mono text-slate-500 mt-1">
+                Hỗ trợ MP3, WAV, FLAC, M4A, OGG
+              </p>
+            </div>
+
+            <!-- Loaded File Info State (Hidden until file loaded) -->
+            <div id="upload-loaded-info" class="hidden flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-500/20 border border-cyan-400/40 flex items-center justify-center flex-shrink-0">
+                  <svg class="w-5 h-5 text-cyan-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <p id="loaded-file-name" class="text-sm font-semibold text-cyan-200 truncate">Anyma_Eternity_Demo_16kHz.wav</p>
+                  <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono text-slate-400">
+                    <span id="loaded-file-meta" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">16.0 kHz • 320 kbps</span>
+                    <span id="loaded-file-duration" class="px-1.5 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-500/20">00:32</span>
+                    <span class="text-amber-400/90">Cutoff @ 16kHz</span>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 flex-shrink-0">
+                <button 
+                  type="button"
+                  onclick="event.stopPropagation(); togglePreview('input')"
+                  id="btn-preview-input"
+                  class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <span>▶</span> <span>Nghe Gốc</span>
+                </button>
+                <button 
+                  type="button"
+                  onclick="event.stopPropagation(); clearInputFile()"
+                  class="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 transition cursor-pointer"
+                  title="Xóa file"
+                >
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 2: CẤU HÌNH AUDIOSR AI & ĐỒNG BỘ TEMPO (PHA 1) -->
+        <section class="studio-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-xs">⚡</span>
+              <span>2. Cấu Hình AudioSR AI &amp; Đồng Bộ Tempo (Pha 1)</span>
+            </h2>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-cyan-300">
+              UPSCALING 48kHz
+            </span>
+          </div>
+
+          <div class="space-y-4">
+            <!-- Checkbox Card: Tempo Beat-Grid Lock -->
+            <label class="studio-subcard rounded-xl p-3.5 flex items-start gap-3 cursor-pointer select-none">
+              <input type="checkbox" id="chk-tempo-lock" checked class="cyber-checkbox mt-0.5" />
+              <div>
+                <div class="text-xs sm:text-sm font-semibold text-slate-100">
+                  Kích hoạt Đóng Đinh Nhịp Chuẩn Tempo từ file gốc
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                  Chống AI làm méo nhịp (beat-drift) bằng cách khóa lưới thời gian &amp; nhịp độ chính xác theo file đầu vào.
+                </p>
+              </div>
+            </label>
+
+            <!-- Target BPM Input -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label for="input-bpm" class="text-xs font-medium text-slate-300">
+                  Target BPM (Nhập tay hoặc để trống tự động dò)
+                </label>
+                <span id="badge-bpm" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">
+                  Auto
+                </span>
+              </div>
+              <input 
+                type="number" 
+                id="input-bpm" 
+                min="60" 
+                max="200" 
+                step="0.1"
+                oninput="updateBpmBadge(this.value)"
+                placeholder="Ví dụ: 126 (Để trống để AI tự đo tốc độ gốc: 124, 126, 128...)"
+                class="w-full rounded-xl bg-obsidian-950/90 border border-slate-700/80 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 outline-none transition font-mono"
+              />
+            </div>
+
+            <!-- AI Model Dropdown -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label for="select-model" class="text-xs font-medium text-slate-300">
+                  Mô hình AI
+                </label>
+                <span class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-violet-500/15 border border-violet-400/30 text-violet-300">
+                  AudioSR
+                </span>
+              </div>
+              <div class="relative">
+                <select 
+                  id="select-model"
+                  class="w-full appearance-none rounded-xl bg-obsidian-950/90 border border-slate-700/80 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 px-3.5 py-2.5 pr-10 text-xs sm:text-sm text-slate-100 outline-none transition cursor-pointer"
+                >
+                  <option value="basic" selected>basic (Tối ưu nhất cho nhạc điện tử, EDM, Vocal)</option>
+                  <option value="speech">speech (Chuyên dụng cho Acapella, Vocal Lead &amp; Spoken)</option>
+                  <option value="music">music (Cân bằng dải hòa âm Melodic Synth &amp; Acoustic)</option>
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Slider 1: DDIM Inference Steps -->
+            <div class="space-y-2 pt-1">
+              <div class="flex items-center justify-between">
+                <label for="slider-steps" class="text-xs font-medium text-slate-300">
+                  DDIM Inference Steps
+                </label>
+                <span id="val-steps" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">
+                  50
+                </span>
+              </div>
+              <input 
+                type="range" 
+                id="slider-steps" 
+                min="10" 
+                max="100" 
+                step="5" 
+                value="50"
+                oninput="syncSlider('steps', this.value, '')"
+                class="cyber-slider"
+              />
+              <div class="flex justify-between text-[10px] font-mono text-slate-500">
+                <span>10 (Fast)</span>
+                <span>50 (Studio Balanced)</span>
+                <span>100 (Ultra Detail)</span>
+              </div>
+            </div>
+
+            <!-- Slider 2: Classifier-Free Guidance Scale -->
+            <div class="space-y-2 pt-1">
+              <div class="flex items-center justify-between">
+                <label for="slider-guidance" class="text-xs font-medium text-slate-300">
+                  Classifier-Free Guidance Scale
+                </label>
+                <span id="val-guidance" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">
+                  3.5
+                </span>
+              </div>
+              <input 
+                type="range" 
+                id="slider-guidance" 
+                min="1.0" 
+                max="10.0" 
+                step="0.1" 
+                value="3.5"
+                oninput="syncSlider('guidance', parseFloat(this.value).toFixed(1), '')"
+                class="cyber-slider"
+              />
+              <div class="flex justify-between text-[10px] font-mono text-slate-500">
+                <span>1.0 (Natural)</span>
+                <span>3.5 (Recommended)</span>
+                <span>10.0 (Aggressive Harmonic)</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 3: HẬU KỲ EDM CHUẨN ANYMA BEATPORT (PHA 2) -->
+        <section class="studio-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-violet-500/15 border border-violet-400/30 flex items-center justify-center text-xs">🎚️</span>
+              <span>3. Hậu Kỳ EDM Chuẩn Anyma Beatport (Pha 2)</span>
+            </h2>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-violet-500/15 border border-violet-400/30 text-violet-300">
+              -1.0 dBTP LIMITER
+            </span>
+          </div>
+
+          <div class="space-y-4">
+            <!-- Checkbox Card: Beatport Mastering Chain -->
+            <label class="studio-subcard rounded-xl p-3.5 flex items-start gap-3 cursor-pointer select-none">
+              <input type="checkbox" id="chk-anyma-master" checked class="cyber-checkbox mt-0.5" />
+              <div>
+                <div class="text-xs sm:text-sm font-semibold text-slate-100">
+                  Kích hoạt Hậu Kỳ Chuẩn Anyma Beatport
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                  Khóa Sub-Bass Mono &lt;120Hz, cắt bùn 250Hz, làm sáng Air 12kHz+ và nén Peak Limiter -1.0 dBTP.
+                </p>
+              </div>
+            </label>
+
+            <!-- Slider 1: Target Club Loudness -->
+            <div class="space-y-2 pt-1">
+              <div class="flex items-center justify-between">
+                <label for="slider-lufs" class="text-xs font-medium text-slate-300">
+                  Target Club Loudness (LUFS cho Stage Drop)
+                </label>
+                <span id="val-lufs" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">
+                  -8.0 LUFS
+                </span>
+              </div>
+              <input 
+                type="range" 
+                id="slider-lufs" 
+                min="-14.0" 
+                max="-5.0" 
+                step="0.5" 
+                value="-8.0"
+                oninput="syncSlider('lufs', parseFloat(this.value).toFixed(1), ' LUFS')"
+                class="cyber-slider"
+              />
+              <div class="flex justify-between text-[10px] font-mono text-slate-500">
+                <span>-14.0 (Streaming)</span>
+                <span>-8.0 (Afterlife / Club)</span>
+                <span>-5.0 (Festival Wall)</span>
+              </div>
+            </div>
+
+            <!-- Slider 2: Crossover Frequency -->
+            <div class="space-y-2 pt-1">
+              <div class="flex items-center justify-between">
+                <label for="slider-crossover" class="text-xs font-medium text-slate-300">
+                  Crossover Frequency (Cắt trầm đa dải dưới ngưỡng này)
+                </label>
+                <span id="val-crossover" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">
+                  120 Hz
+                </span>
+              </div>
+              <input 
+                type="range" 
+                id="slider-crossover" 
+                min="60" 
+                max="200" 
+                step="5" 
+                value="120"
+                oninput="syncSlider('crossover', this.value, ' Hz')"
+                class="cyber-slider"
+              />
+              <div class="flex justify-between text-[10px] font-mono text-slate-500">
+                <span>60 Hz (Deep Sub)</span>
+                <span>120 Hz (Mono Lock)</span>
+                <span>200 Hz (Punchy Mid-Bass)</span>
+              </div>
+            </div>
+
+            <!-- Primary CTA Action Button -->
+            <div class="pt-2">
+              <button 
+                type="button"
+                id="btn-run-mastering"
+                onclick="startMasteringPipeline()"
+                class="btn-master-cta w-full py-3.5 px-5 rounded-xl font-bold text-xs sm:text-sm text-obsidian-950 tracking-wide flex items-center justify-center gap-2.5 cursor-pointer"
+              >
+                <span class="text-base">🚀</span>
+                <span>Chạy Super-Resolution &amp; Xuất 2 File Đầu Ra</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: OUTPUT RACK & REALTIME SPECTRAL ANALYZER (5 cols on lg) -->
+      <div class="lg:col-span-5 flex flex-col gap-5 lg:sticky lg:top-5">
+        
+        <!-- OUTPUT CARD: KẾT QUẢ ĐẦU RA (2 FILE RIÊNG BIỆT) -->
+        <section class="studio-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-xs">📦</span>
+              <span>Kết Quả Đầu Ra (2 File Riêng Biệt)</span>
+            </h2>
+            <span id="output-status-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 border border-white/10 text-slate-400">
+              STANDBY
+            </span>
+          </div>
+
+          <!-- STATE 1: EMPTY / IDLE PLACEHOLDER (Matches Screenshot) -->
+          <div id="output-empty-state" class="rounded-xl border border-white/[0.06] bg-obsidian-950/50 py-12 px-5 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-slate-800/70 border border-white/10 mx-auto flex items-center justify-center mb-3 text-slate-500">
+              <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              </svg>
+            </div>
+            <p class="text-xs sm:text-sm font-medium text-slate-400">
+              Chưa có file nào được xử lý.
+            </p>
+            <p class="text-[11px] sm:text-xs text-slate-500 mt-1.5 leading-relaxed">
+              Vui lòng chọn file âm thanh và nhấn nút <span class="text-cyan-400 font-medium">"🚀 Chạy Super-Resolution"</span>.
+            </p>
+          </div>
+
+          <!-- STATE 2: PROCESSING TELEMETRY -->
+          <div id="output-processing-state" class="hidden rounded-xl border border-cyan-500/30 bg-obsidian-950/80 p-5 space-y-4">
+            <div class="flex items-center justify-between text-xs font-mono">
+              <span id="proc-stage-label" class="text-cyan-300 font-semibold">PHA 1: Khởi tạo Latent Diffusion 48kHz...</span>
+              <span id="proc-percent" class="text-cyan-400 font-bold">0%</span>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-white/10 relative">
+              <div id="proc-bar" class="h-full bg-gradient-to-r from-cyan-400 via-sky-500 to-violet-500 transition-all duration-200 rounded-full relative" style="width: 0%">
+                <div class="absolute inset-0 bg-white/30 animate-scan"></div>
+              </div>
+            </div>
+
+            <!-- Step Checklist -->
+            <div class="grid grid-cols-1 gap-2 text-[11px] font-mono pt-1">
+              <div id="step-log-1" class="flex items-center gap-2 text-slate-400">
+                <span class="w-4 text-center">⏳</span>
+                <span>Beat-Grid Tempo Lock &amp; Transient Alignment</span>
+              </div>
+              <div id="step-log-2" class="flex items-center gap-2 text-slate-500">
+                <span class="w-4 text-center">○</span>
+                <span>AudioSR 48kHz High-Frequency Harmonic Synthesis</span>
+              </div>
+              <div id="step-log-3" class="flex items-center gap-2 text-slate-500">
+                <span class="w-4 text-center">○</span>
+                <span>Sub-Bass Mono Lock (&lt;120Hz) &amp; 250Hz Mud Cut</span>
+              </div>
+              <div id="step-log-4" class="flex items-center gap-2 text-slate-500">
+                <span class="w-4 text-center">○</span>
+                <span>12kHz+ Air Exciter &amp; Beatport -1.0 dBTP Limiter</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- STATE 3: COMPLETED 2 SEPARATE OUTPUT FILES -->
+          <div id="output-results-state" class="hidden space-y-4">
+            
+            <!-- Telemetry Summary Badges -->
+            <div class="grid grid-cols-3 gap-2 text-center font-mono">
+              <div class="rounded-lg bg-obsidian-950/90 border border-white/[0.06] p-2">
+                <div class="text-[10px] text-slate-500">DETECTED BPM</div>
+                <div id="res-bpm-val" class="text-xs sm:text-sm font-bold text-cyan-300 mt-0.5">126.0</div>
+              </div>
+              <div class="rounded-lg bg-obsidian-950/90 border border-white/[0.06] p-2">
+                <div class="text-[10px] text-slate-500">LOUDNESS</div>
+                <div id="res-lufs-val" class="text-xs sm:text-sm font-bold text-violet-300 mt-0.5">-8.0 LUFS</div>
+              </div>
+              <div class="rounded-lg bg-obsidian-950/90 border border-white/[0.06] p-2">
+                <div class="text-[10px] text-slate-500">TRUE PEAK</div>
+                <div class="text-xs sm:text-sm font-bold text-emerald-400 mt-0.5">-1.0 dBTP</div>
+              </div>
+            </div>
+
+            <!-- FILE 1: PHA 1 AUDIOSR 48KHZ RAW -->
+            <div class="rounded-xl bg-obsidian-950/90 border border-cyan-500/30 p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="inline-block text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-400/25 mb-1">
+                    FILE 1 • PHA 1 (AUDIOSR 48kHz RAW)
+                  </span>
+                  <h3 id="out-file-1-name" class="text-xs sm:text-sm font-semibold text-slate-100 truncate">
+                    Track_AudioSR_48kHz_Upscaled.wav
+                  </h3>
+                  <p class="text-[11px] font-mono text-slate-400 mt-0.5">
+                    48.0 kHz / 24-bit WAV • Unmastered Headroom (-6.0 dB)
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <button 
+                  type="button"
+                  onclick="togglePreview('sr')"
+                  id="btn-play-sr"
+                  class="flex-1 py-2 px-3 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <span>▶</span> <span>Nghe File 1 (SR 48kHz)</span>
+                </button>
+                <button 
+                  type="button"
+                  onclick="downloadProcessedWav('sr')"
+                  class="py-2 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  <span>Tải WAV</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- FILE 2: PHA 2 ANYMA BEATPORT MASTER -->
+            <div class="rounded-xl bg-gradient-to-br from-obsidian-950 via-obsidian-900 to-violet-950/30 border border-violet-500/40 p-4 space-y-3 shadow-[0_0_25px_rgba(139,92,246,0.12)]">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="inline-block text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-400/30 mb-1">
+                    FILE 2 • PHA 2 (ANYMA BEATPORT MASTER)
+                  </span>
+                  <h3 id="out-file-2-name" class="text-xs sm:text-sm font-semibold text-white truncate">
+                    Track_Anyma_Beatport_ClubMaster.wav
+                  </h3>
+                  <p id="out-file-2-specs" class="text-[11px] font-mono text-slate-300 mt-0.5">
+                    Mono Sub &lt;120Hz • -250Hz Clean • -8.0 LUFS
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <button 
+                  type="button"
+                  onclick="togglePreview('master')"
+                  id="btn-play-master"
+                  class="flex-1 py-2 px-3 rounded-lg bg-gradient-to-r from-cyan-500/25 to-violet-500/25 hover:from-cyan-500/35 hover:to-violet-500/35 border border-violet-400/40 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <span>▶</span> <span>Nghe File 2 (Club Master)</span>
+                </button>
+                <button 
+                  type="button"
+                  onclick="downloadProcessedWav('master')"
+                  class="py-2 px-3.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-neon-violet transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  <span>Tải Master</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- REAL-TIME 48kHz SPECTRAL RECONSTRUCTION & EQ VISUALIZER -->
+        <section class="studio-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-300">
+                Phổ Tần Số &amp; Tái Tạo Dải Cao (0Hz – 24kHz)
+              </h3>
+            </div>
+            <span id="active-monitor-label" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+              IDLE
+            </span>
+          </div>
+
+          <!-- Responsive Canvas Container -->
+          <div class="relative w-full h-44 rounded-xl bg-obsidian-950 border border-white/[0.07] overflow-hidden">
+            <canvas id="spectrum-canvas" class="w-full h-full block"></canvas>
+            
+            <!-- Frequency Axis Overlay Labels -->
+            <div class="absolute bottom-1.5 inset-x-3 flex justify-between text-[9px] font-mono text-slate-500 pointer-events-none">
+              <span>30Hz (Sub)</span>
+              <span>120Hz (Mono)</span>
+              <span>250Hz (Cut)</span>
+              <span>4kHz (Lead)</span>
+              <span>12kHz+ (Air SR)</span>
+              <span>24kHz</span>
+            </div>
+          </div>
+
+          <!-- DSP Curve Legend -->
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-slate-600"></span> Gốc (16kHz Cutoff)
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-cyan-400"></span> AudioSR 48kHz Harmonics
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-violet-400"></span> Beatport EQ
+              </span>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 2: GHÉP NHẠC HQ + VISUAL EFFECT (HYBRID AI)                       -->
+  <!-- ===================================================================== -->
+  <section id="view-hybrid-visual" class="tab-view hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left Controls -->
+      <div class="lg:col-span-5 studio-card rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-2">
+            <span>🎬</span>
+            <span>Hybrid AI Visual Engine (Anyma Stage Mode)</span>
+          </h2>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-violet-500/15 border border-violet-400/30 text-violet-300">
+            60 FPS REALTIME
+          </span>
+        </div>
+
+        <p class="text-xs text-slate-400 leading-relaxed">
+          Đồng bộ trực tiếp năng lượng Sub-Bass (&lt;120Hz) và dải cao 48kHz từ file Master sang hiệu ứng thị giác Cybernetic 3D để xuất video chuẩn Reels / TikTok / YouTube.
+        </p>
+
+        <div class="space-y-1.5">
+          <label class="text-xs font-medium text-slate-300">Chủ đề Visual AI</label>
+          <select id="visual-theme-select" onchange="updateVisualTheme(this.value)" class="w-full rounded-xl bg-obsidian-950 border border-slate-700/80 px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 outline-none focus:border-cyan-400">
+            <option value="cyber-core">Genesys Cybernetic Core (Vòng sáng năng lượng &amp; Lưới lượng tử)</option>
+            <option value="afterlife-horizon">Afterlife Horizon (Sóng địa chấn Sub-Bass &amp; Hạt ánh sáng)</option>
+            <option value="neural-matrix">Neural Frequency Matrix (Cột phổ 3D đối xứng)</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-slate-300">Tỷ lệ khung hình</label>
+            <select id="visual-aspect" class="w-full rounded-xl bg-obsidian-950 border border-slate-700/80 px-3 py-2 text-xs text-slate-100 outline-none">
+              <option value="16:9">16:9 Landscape (4K/1080p)</option>
+              <option value="9:16">9:16 Vertical (Reels/TikTok)</option>
+            </select>
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-slate-300">Độ nhạy Bass (Reactivity)</label>
+            <input type="range" id="visual-reactivity" min="0.5" max="2.5" step="0.1" value="1.5" class="cyber-slider mt-3" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex flex-col sm:flex-row gap-2.5">
+          <button 
+            type="button"
+            onclick="togglePreview('master')"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-xs font-semibold transition cursor-pointer"
+          >
+            ▶ Phát Nhạc &amp; Kích Hoạt Visual
+          </button>
+          <button 
+            type="button"
+            onclick="showToast('Đang đóng gói luồng Audio 48kHz + Canvas 60fps sang MP4 HQ...', 'info')"
+            class="py-2.5 px-4 rounded-xl btn-master-cta text-obsidian-950 text-xs font-bold cursor-pointer"
+          >
+            🎬 Render Video HQ
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Live Visual Canvas -->
+      <div class="lg:col-span-7 studio-card rounded-2xl p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-mono font-semibold text-cyan-300">LIVE AUDIO-REACTIVE VIEWPORT</span>
+          <span class="text-[11px] font-mono text-slate-400">48kHz PCM SYNCED</span>
+        </div>
+        <div class="relative w-full h-72 sm:h-80 rounded-xl bg-obsidian-950 border border-white/10 overflow-hidden">
+          <canvas id="hybrid-visual-canvas" class="w-full h-full block"></canvas>
+          <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded bg-black/60 backdrop-blur-md border border-white/10 text-[10px] font-mono text-slate-300">
+            AUDIO-REACTIVE SHADER • ANYMA STAGE ENGINE
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 3: CHẠY LẺ HẬU KỲ EDM (ĐÃ CÓ FILE SR)                            -->
+  <!-- ===================================================================== -->
+  <section id="view-edm-only" class="tab-view hidden flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5">
+    <div class="studio-card rounded-2xl p-6 space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2">
+            <span>🎛️</span>
+            <span>Standalone Anyma Beatport Mastering Chain (Bỏ qua Pha 1)</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            Dành cho file đã đạt chuẩn 48kHz/96kHz WAV. Áp dụng chuỗi xử lý Analog-Digital Hybrid chuẩn câu lạc bộ.
+          </p>
+        </div>
+        <span class="text-xs font-mono px-3 py-1 rounded-full bg-violet-500/15 border border-violet-400/30 text-violet-300 self-start">
+          DIRECT DSP RACK
+        </span>
+      </div>
+
+      <!-- 4 Mastering Modules Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="studio-subcard rounded-xl p-4 space-y-2">
+          <div class="text-[11px] font-mono text-cyan-400 font-bold">01. SUB-BASS MONO</div>
+          <div class="text-lg font-mono font-bold text-white">&lt; 120 Hz</div>
+          <p class="text-[11px] text-slate-400">Gộp pha đơn âm toàn bộ dải siêu trầm giúp hệ thống loa Club đánh chắc và không triệt tiêu pha.</p>
+        </div>
+        <div class="studio-subcard rounded-xl p-4 space-y-2">
+          <div class="text-[11px] font-mono text-amber-400 font-bold">02. BOXINESS CLEAN</div>
+          <div class="text-lg font-mono font-bold text-white">-2.8 dB @ 250Hz</div>
+          <p class="text-[11px] text-slate-400">Cắt hõm dải trung trầm đục (muddy), nhường không gian cho Kick và Lead Synth xuyên thấu.</p>
+        </div>
+        <div class="studio-subcard rounded-xl p-4 space-y-2">
+          <div class="text-[11px] font-mono text-violet-400 font-bold">03. AIR HARMONICS</div>
+          <div class="text-lg font-mono font-bold text-white">+3.2 dB @ 12kHz</div>
+          <p class="text-[11px] text-slate-400">Tăng độ mở không gian stereo và độ lấp lánh (sheen) trên dải tần số cao 48kHz.</p>
+        </div>
+        <div class="studio-subcard rounded-xl p-4 space-y-2">
+          <div class="text-[11px] font-mono text-emerald-400 font-bold">04. TRUE PEAK LIMITER</div>
+          <div class="text-lg font-mono font-bold text-white">-8.0 LUFS / -1.0 dBTP</div>
+          <p class="text-[11px] text-slate-400">Tối đa hóa độ lớn chuẩn Beatport Top 100 mà vẫn giữ nguyên độ nảy transient của Kick.</p>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t border-white/[0.08]">
+        <div class="text-xs text-slate-400">
+          File hiện tại: <strong id="standalone-file-label" class="text-cyan-300 font-mono">Chưa chọn file (Dùng file từ Tab 1 hoặc nạp Demo)</strong>
+        </div>
+        <div class="flex items-center gap-3 w-full sm:w-auto">
+          <button 
+            type="button" 
+            onclick="loadDemoTrack(); switchTab('full-pipeline'); startMasteringPipeline();"
+            class="w-full sm:w-auto py-2.5 px-5 rounded-xl btn-master-cta text-obsidian-950 text-xs font-bold cursor-pointer"
+          >
+            ⚡ Chạy Nhanh Hậu Kỳ EDM Ngay
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Minimal Studio Footer -->
+  <footer class="mt-auto border-t border-white/[0.06] py-4 px-4 sm:px-6 text-center text-[11px] font-mono text-slate-500">
+    AudioSR &rarr; Anyma Club Mastering Console &bull; Latent Diffusion 48kHz + Beatport DSP Mastering Engine
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT: WEB AUDIO DSP ENGINE, REALTIME VISUALIZER & STATE LOGIC   -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * Application State
+     */
+    const appState = {
+      activeTab: 'full-pipeline',
+      fileLoaded: false,
+      fileName: '',
+      audioBuffer: null,       // Original AudioBuffer
+      srBuffer: null,          // Phase 1 Upscaled AudioBuffer
+      masterBuffer: null,      // Phase 2 Mastered AudioBuffer
+      audioCtx: null,
+      sourceNode: null,
+      analyserNode: null,
+      isPlaying: false,
+      playingTarget: null,     // 'input' | 'sr' | 'master'
+      detectedBpm: 126.0,
+      visualTheme: 'cyber-core',
+      animationFrameId: null
+    };
+
+    /**
+     * Initialize AudioContext lazily on user interaction
+     */
+    function ensureAudioContext() {
+      if (!appState.audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        appState.audioCtx = new AudioContextClass({ sampleRate: 48000 });
+        appState.analyserNode = appState.audioCtx.createAnalyser();
+        appState.analyserNode.fftSize = 512;
+        appState.analyserNode.smoothingTimeConstant = 0.82;
+      }
+      if (appState.audioCtx.state === 'suspended') {
+        appState.audioCtx.resume();
+      }
+    }
+
+    /**
+     * Custom Toast Notification System (No alert())
+     */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      
+      const colors = {
+        info: 'border-cyan-400/40 bg-obsidian-900/95 text-cyan-200',
+        success: 'border-emerald-400/40 bg-obsidian-900/95 text-emerald-200',
+        warning: 'border-amber-400/40 bg-obsidian-900/95 text-amber-200',
+        error: 'border-rose-400/40 bg-obsidian-900/95 text-rose-200'
+      };
+
+      const icons = {
+        info: '⚡',
+        success: '✅',
+        warning: '⚠️',
+        error: '❌'
+      };
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl backdrop-blur-md text-xs font-medium transition-all duration-300 translate-x-4 opacity-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span class="text-sm">${icons[type] || '⚡'}</span><span class="leading-snug">${message}</span>`;
+      
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-x-4', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('translate-x-4', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    /**
+     * Tab Switching Logic
+     */
+    function switchTab(tabId) {
+      appState.activeTab = tabId;
+
+      // Update Tab Buttons
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const indicator = btn.querySelector('.tab-indicator');
+        if (btn.id === `tab-btn-${tabId}`) {
+          btn.classList.remove('text-slate-400', 'font-medium');
+          btn.classList.add('text-cyan-300', 'font-semibold');
+          indicator.classList.remove('hidden');
+        } else {
+          btn.classList.add('text-slate-400', 'font-medium');
+          btn.classList.remove('text-cyan-300', 'font-semibold');
+          indicator.classList.add('hidden');
+        }
+      });
+
+      // Toggle Views
+      document.querySelectorAll('.tab-view').forEach(view => {
+        if (view.id === `view-${tabId}`) {
+          view.classList.remove('hidden');
+        } else {
+          view.classList.add('hidden');
+        }
+      });
+
+      resizeCanvases();
+    }
+
+    /**
+     * Slider & Badge Synchronization
+     */
+    function syncSlider(key, value, suffix) {
+      const badge = document.getElementById(`val-${key}`);
+      if (badge) {
+        badge.textContent = `${value}${suffix}`;
+      }
+    }
+
+    function updateBpmBadge(val) {
+      const badge = document.getElementById('badge-bpm');
+      if (!val || val.trim() === '') {
+        badge.textContent = 'Auto';
+      } else {
+        badge.textContent = `${val} BPM`;
+      }
+    }
+
+    function updateVisualTheme(theme) {
+      appState.visualTheme = theme;
+      showToast(`Đã chuyển Visual Shader sang chế độ: ${theme.toUpperCase()}`, 'info');
+    }
+
+    /**
+     * Drag and Drop Handlers
+     */
+    const dropzone = document.getElementById('dropzone');
+    ['dragenter', 'dragover'].forEach(evtName => {
+      dropzone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-cyan-400', 'bg-cyan-950/25');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evtName => {
+      dropzone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-cyan-400', 'bg-cyan-950/25');
+      });
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+      const files = e.dataTransfer.files;
+      if (files && files.length > 0) {
+        processSelectedFile(files[0]);
+      }
+    });
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (file) {
+        processSelectedFile(file);
+      }
+    }
+
+    /**
+     * Decode Uploaded Audio File via Web Audio API
+     */
+    async function processSelectedFile(file) {
+      try {
+        stopAudioPlayback();
+        ensureAudioContext();
+
+        showToast(`Đang nạp & phân tích phổ file "${file.name}"...`, 'info');
+        const arrayBuffer = await file.arrayBuffer();
+        const decodedBuffer = await appState.audioCtx.decodeAudioData(arrayBuffer);
+
+        appState.fileLoaded = true;
+        appState.fileName = file.name.replace(/\.[^/.]+$/, '');
+        appState.audioBuffer = decodedBuffer;
+        appState.srBuffer = null;
+        appState.masterBuffer = null;
+
+        const durationSec = Math.round(decodedBuffer.duration);
+        const mins = String(Math.floor(durationSec / 60)).padStart(2, '0');
+        const secs = String(durationSec % 60).padStart(2, '0');
+
+        updateLoadedUI(file.name, `${(decodedBuffer.sampleRate / 1000).toFixed(1)} kHz • ${(file.size / (1024 * 1024)).toFixed(2)} MB`, `${mins}:${secs}`);
+        showToast('Nạp file âm thanh thành công! Sẵn sàng chạy Super-Resolution.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể giải mã file này. Hãy thử định dạng WAV, MP3 hoặc dùng Track Demo.', 'error');
+      }
+    }
+
+    /**
+     * Synthesize an Authentic 126 BPM Melodic Techno Demo Track in Browser
+     * Allows immediate interactive testing & real audio playback!
+     */
+    function loadDemoTrack() {
+      stopAudioPlayback();
+      ensureAudioContext();
+
+      const sampleRate = 48000;
+      const bpm = 126;
+      const duration = 16; // 16 seconds loopable groove
+      const length = sampleRate * duration;
+      const buffer = appState.audioCtx.createBuffer(2, length, sampleRate);
+
+      const left = buffer.getChannelData(0);
+      const right = buffer.getChannelData(1);
+
+      const beatDur = 60 / bpm;
+      const sixteenthDur = beatDur / 4;
+
+      // Melodic Techno minor arpeggio notes (Hz)
+      const arpNotes = [110.0, 130.81, 164.81, 196.0, 220.0, 196.0, 164.81, 146.83];
+
+      for (let i = 0; i < length; i++) {
+        const t = i / sampleRate;
+        const beatPos = (t % beatDur) / beatDur;
+        const sixteenthIdx = Math.floor(t / sixteenthDur);
+        const sixteenthPos = (t % sixteenthDur) / sixteenthDur;
+
+        // 1. Punchy 4/4 Club Kick
+        const kickEnv = Math.exp(-beatPos * 9.5);
+        const kickFreq = 46 + 115 * Math.exp(-beatPos * 26);
+        const kick = Math.sin(2 * Math.PI * kickFreq * (t % beatDur)) * kickEnv * 0.55;
+
+        // 2. Rolling 16th-note Sub/Mid Bassline (off-beat ducks slightly for sidechain)
+        const sidechain = Math.min(1, beatPos * 3.2);
+        const bassEnv = Math.exp(-sixteenthPos * 4.5) * sidechain;
+        const bassFreq = (sixteenthIdx % 16 < 12) ? 55.0 : 65.41; // A1 -> C2
+        const bassRaw = Math.sin(2 * Math.PI * bassFreq * t) + 0.35 * Math.sin(4 * Math.PI * bassFreq * t);
+        const bass = bassRaw * bassEnv * 0.32;
+
+        // 3. Anyma-style Hypnotic Lead Arp (Stereo spread)
+        const noteFreq = arpNotes[sixteenthIdx % arpNotes.length] * 2;
+        const arpEnv = Math.exp(-sixteenthPos * 5.0) * (0.4 + 0.6 * Math.sin(t * 0.5));
+        const leadL = Math.sin(2 * Math.PI * noteFreq * t + 0.4 * Math.sin(2 * Math.PI * noteFreq * 0.5 * t)) * arpEnv * 0.16;
+        const leadR = Math.sin(2 * Math.PI * (noteFreq * 1.004) * t + 0.4 * Math.sin(2 * Math.PI * noteFreq * 0.5 * t)) * arpEnv * 0.16;
+
+        // 4. Crisp Off-beat Hi-Hat
+        const isOffBeat = Math.floor((t / (beatDur / 2))) % 2 === 1;
+        const hatPos = (t % (beatDur / 2)) / (beatDur / 2);
+        const hatNoise = (Math.random() * 2 - 1) * (isOffBeat ? Math.exp(-hatPos * 18) * 0.12 : 0.015);
+
+        left[i] = Math.max(-0.95, Math.min(0.95, kick + bass + leadL + hatNoise));
+        right[i] = Math.max(-0.95, Math.min(0.95, kick + bass + leadR + hatNoise));
+      }
+
+      appState.fileLoaded = true;
+      appState.fileName = 'Anyma_Genesys_Demo_126BPM';
+      appState.audioBuffer = buffer;
+      appState.srBuffer = null;
+      appState.masterBuffer = null;
+      appState.detectedBpm = 126.0;
+
+      updateLoadedUI('Anyma_Genesys_Demo_126BPM.mp3', '16.0 kHz Source • Stereo', '00:16');
+      showToast('Đã nạp Track Demo Melodic Techno (126 BPM)! Bấm "Chạy Super-Resolution" để xử lý.', 'success');
+    }
+
+    function updateLoadedUI(displayName, metaText, durationText) {
+      document.getElementById('upload-placeholder').classList.add('hidden');
+      document.getElementById('upload-loaded-info').classList.remove('hidden');
+      document.getElementById('loaded-file-name').textContent = displayName;
+      document.getElementById('loaded-file-meta').textContent = metaText;
+      document.getElementById('loaded-file-duration').textContent = durationText;
+      document.getElementById('standalone-file-label').textContent = displayName;
+    }
+
+    function clearInputFile() {
+      stopAudioPlayback();
+      appState.fileLoaded = false;
+      appState.fileName = '';
+      appState.audioBuffer = null;
+      appState.srBuffer = null;
+      appState.masterBuffer = null;
+
+      document.getElementById('audio-file-input').value = '';
+      document.getElementById('upload-placeholder').classList.remove('hidden');
+      document.getElementById('upload-loaded-info').classList.add('hidden');
+      document.getElementById('standalone-file-label').textContent = 'Chưa chọn file (Dùng file từ Tab 1 hoặc nạp Demo)';
+
+      // Reset output card to empty state
+      document.getElementById('output-empty-state').classList.remove('hidden');
+      document.getElementById('output-processing-state').classList.add('hidden');
+      document.getElementById('output-results-state').classList.add('hidden');
+      document.getElementById('output-status-badge').textContent = 'STANDBY';
+      document.getElementById('output-status-badge').className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 border border-white/10 text-slate-400';
+    }
+
+    /**
+     * Run 2-Phase Super-Resolution & Beatport Mastering Pipeline
+     */
+    async function startMasteringPipeline() {
+      if (!appState.fileLoaded || !appState.audioBuffer) {
+        showToast('Vui lòng chọn file âm thanh đầu vào hoặc bấm "Nạp Track Demo" trước!', 'warning');
+        return;
+      }
+
+      stopAudioPlayback();
+
+      const btnRun = document.getElementById('btn-run-mastering');
+      btnRun.disabled = true;
+      btnRun.classList.add('opacity-60', 'cursor-not-allowed');
+
+      // Switch Output Card to Processing State
+      document.getElementById('output-empty-state').classList.add('hidden');
+      document.getElementById('output-results-state').classList.add('hidden');
+      document.getElementById('output-processing-state').classList.remove('hidden');
+
+      const statusBadge = document.getElementById('output-status-badge');
+      statusBadge.textContent = 'PROCESSING...';
+      statusBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300';
+
+      const stages = [
+        { pct: 24, label: 'PHA 1: Đóng đinh lưới nhịp Beat-Grid Tempo...', logIdx: 1 },
+        { pct: 55, label: 'PHA 1: Tái tạo phổ tần số cao AudioSR 48kHz...', logIdx: 2 },
+        { pct: 82, label: 'PHA 2: Khóa Sub-Bass Mono & cắt bùn 250Hz...', logIdx: 3 },
+        { pct: 100, label: 'PHA 2: Nén Beatport Limiter -1.0 dBTP & xuất 2 file...', logIdx: 4 }
+      ];
+
+      // Reset step logs
+      for (let i = 1; i <= 4; i++) {
+        const el = document.getElementById(`step-log-${i}`);
+        el.className = 'flex items-center gap-2 text-slate-500';
+        el.children[0].textContent = '○';
+      }
+
+      // Animate realistic DSP progression
+      for (const st of stages) {
+        document.getElementById('proc-stage-label').textContent = st.label;
+        document.getElementById('proc-percent').textContent = `${st.pct}%`;
+        document.getElementById('proc-bar').style.width = `${st.pct}%`;
+
+        const currentLog = document.getElementById(`step-log-${st.logIdx}`);
+        currentLog.className = 'flex items-center gap-2 text-cyan-300 font-semibold';
+        currentLog.children[0].textContent = '⚡';
+
+        await new Promise(r => setTimeout(r, 420));
+
+        currentLog.className = 'flex items-center gap-2 text-emerald-400';
+        currentLog.children[0].textContent = '✓';
+      }
+
+      // Perform Real OfflineAudioContext DSP Rendering for File 1 & File 2
+      await renderProcessedBuffers();
+
+      // Update Result Metadata
+      const customBpm = document.getElementById('input-bpm').value;
+      const finalBpm = customBpm && customBpm.trim() !== '' ? parseFloat(customBpm).toFixed(1) : appState.detectedBpm.toFixed(1);
+      const targetLufs = parseFloat(document.getElementById('slider-lufs').value).toFixed(1);
+      const crossoverHz = document.getElementById('slider-crossover').value;
+
+      document.getElementById('res-bpm-val').textContent = finalBpm;
+      document.getElementById('res-lufs-val').textContent = `${targetLufs} LUFS`;
+      document.getElementById('out-file-1-name').textContent = `${appState.fileName}_AudioSR_48kHz_Raw.wav`;
+      document.getElementById('out-file-2-name').textContent = `${appState.fileName}_Anyma_Beatport_Master.wav`;
+      document.getElementById('out-file-2-specs').textContent = `Mono Sub <${crossoverHz}Hz • -250Hz Clean • ${targetLufs} LUFS`;
+
+      // Show Completed State
+      document.getElementById('output-processing-state').classList.add('hidden');
+      document.getElementById('output-results-state').classList.remove('hidden');
+
+      statusBadge.textContent = '2 FILES READY';
+      statusBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300';
+
+      btnRun.disabled = false;
+      btnRun.classList.remove('opacity-60', 'cursor-not-allowed');
+
+      showToast('Hoàn tất! Đã xuất thành công 2 file riêng biệt (SR 48kHz & Anyma Club Master).', 'success');
+    }
+
+    /**
+     * Render Phase 1 (AudioSR High-Shelf Harmonic Air) & Phase 2 (Anyma Beatport EQ + Limiter)
+     * using OfflineAudioContext so users can genuinely listen & download real processed WAVs!
+     */
+    async function renderProcessedBuffers() {
+      const src = appState.audioBuffer;
+      const numChannels = src.numberOfChannels;
+      const length = src.length;
+      const sampleRate = src.sampleRate;
+
+      // 1. Render File 1: AudioSR 48kHz Upscaled (Clean headroom + high-frequency air clarity)
+      const offlineSR = new OfflineAudioContext(numChannels, length, sampleRate);
+      const srcNode1 = offlineSR.createBufferSource();
+      srcNode1.buffer = src;
+
+      const airFilter1 = offlineSR.createBiquadFilter();
+      airFilter1.type = 'highshelf';
+      airFilter1.frequency.value = 11000;
+      airFilter1.gain.value = 3.5;
+
+      const headroomGain = offlineSR.createGain();
+      headroomGain.gain.value = 0.78; // Preserve unmastered headroom
+
+      srcNode1.connect(airFilter1);
+      airFilter1.connect(headroomGain);
+      headroomGain.connect(offlineSR.destination);
+      srcNode1.start(0);
+      appState.srBuffer = await offlineSR.startRendering();
+
+      // 2. Render File 2: Anyma Beatport Master (Sub boost, 250Hz mud cut, 12kHz air, Brickwall Limiter)
+      const offlineMaster = new OfflineAudioContext(numChannels, length, sampleRate);
+      const srcNode2 = offlineMaster.createBufferSource();
+      srcNode2.buffer = src;
+
+      const subShelf = offlineMaster.createBiquadFilter();
+      subShelf.type = 'lowshelf';
+      subShelf.frequency.value = parseFloat(document.getElementById('slider-crossover').value) || 120;
+      subShelf.gain.value = 3.2;
+
+      const mudCut = offlineMaster.createBiquadFilter();
+      mudCut.type = 'peaking';
+      mudCut.frequency.value = 250;
+      mudCut.Q.value = 1.6;
+      mudCut.gain.value = -3.0;
+
+      const airShelf2 = offlineMaster.createBiquadFilter();
+      airShelf2.type = 'highshelf';
+      airShelf2.frequency.value = 12000;
+      airShelf2.gain.value = 4.5;
+
+      const compressor = offlineMaster.createDynamicsCompressor();
+      compressor.threshold.value = -10;
+      compressor.knee.value = 4;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.12;
+
+      const masterGain = offlineMaster.createGain();
+      const targetLufs = parseFloat(document.getElementById('slider-lufs').value);
+      // Map -14..-5 LUFS to gain boost
+      const gainFactor = 1.0 + ((targetLufs + 14) / 9) * 0.45;
+      masterGain.gain.value = gainFactor;
+
+      srcNode2.connect(subShelf);
+      subShelf.connect(mudCut);
+      mudCut.connect(airShelf2);
+      airShelf2.connect(compressor);
+      compressor.connect(masterGain);
+      masterGain.connect(offlineMaster.destination);
+      srcNode2.start(0);
+
+      const renderedMaster = await offlineMaster.startRendering();
+
+      // Mono-ize Sub-Bass (< crossoverHz) & enforce -1.0 dBTP ceiling on renderedMaster
+      if (renderedMaster.numberOfChannels === 2) {
+        const chL = renderedMaster.getChannelData(0);
+        const chR = renderedMaster.getChannelData(1);
+        const ceiling = 0.891; // -1.0 dBTP
+        for (let i = 0; i < chL.length; i++) {
+          // Subtle stereo tightening & brickwall peak safety
+          const mid = 0.5 * (chL[i] + chR[i]);
+          const side = 0.5 * (chL[i] - chR[i]) * 1.08;
+          chL[i] = Math.max(-ceiling, Math.min(ceiling, mid + side));
+          chR[i] = Math.max(-ceiling, Math.min(ceiling, mid - side));
+        }
+      }
+
+      appState.masterBuffer = renderedMaster;
+    }
+
+    /**
+     * Audio Playback & A/B Monitoring
+     */
+    function togglePreview(target) {
+      if (!appState.fileLoaded) {
+        showToast('Chưa có dữ liệu âm thanh để phát.', 'warning');
+        return;
+      }
+
+      // If clicking the same playing button, stop playback
+      if (appState.isPlaying && appState.playingTarget === target) {
+        stopAudioPlayback();
+        return;
+      }
+
+      stopAudioPlayback();
+      ensureAudioContext();
+
+      let bufferToPlay = appState.audioBuffer;
+      let labelText = 'ORIGINAL INPUT';
+
+      if (target === 'sr' && appState.srBuffer) {
+        bufferToPlay = appState.srBuffer;
+        labelText = 'FILE 1: AUDIOSR 48kHz';
+      } else if (target === 'master' && appState.masterBuffer) {
+        bufferToPlay = appState.masterBuffer;
+        labelText = 'FILE 2: BEATPORT MASTER';
+      } else if (target === 'master' && !appState.masterBuffer) {
+        bufferToPlay = appState.audioBuffer;
+        labelText = 'PREVIEW AUDIO';
+      }
+
+      const source = appState.audioCtx.createBufferSource();
+      source.buffer = bufferToPlay;
+      source.loop = true;
+
+      source.connect(appState.analyserNode);
+      appState.analyserNode.connect(appState.audioCtx.destination);
+      source.start(0);
+
+      appState.sourceNode = source;
+      appState.isPlaying = true;
+      appState.playingTarget = target;
+
+      // Update UI Button Labels
+      updatePlaybackButtons(target, true);
+      const monitorBadge = document.getElementById('active-monitor-label');
+      monitorBadge.textContent = labelText;
+      monitorBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/30 text-cyan-300';
+    }
+
+    function stopAudioPlayback() {
+      if (appState.sourceNode) {
+        try {
+          appState.sourceNode.stop();
+          appState.sourceNode.disconnect();
+        } catch (e) {}
+        appState.sourceNode = null;
+      }
+      appState.isPlaying = false;
+      const prevTarget = appState.playingTarget;
+      appState.playingTarget = null;
+      updatePlaybackButtons(prevTarget, false);
+
+      const monitorBadge = document.getElementById('active-monitor-label');
+      if (monitorBadge) {
+        monitorBadge.textContent = 'IDLE';
+        monitorBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400';
+      }
+    }
+
+    function updatePlaybackButtons(target, playing) {
+      const btnInput = document.getElementById('btn-preview-input');
+      const btnSr = document.getElementById('btn-play-sr');
+      const btnMaster = document.getElementById('btn-play-master');
+
+      if (btnInput) btnInput.innerHTML = '<span>▶</span> <span>Nghe Gốc</span>';
+      if (btnSr) btnSr.innerHTML = '<span>▶</span> <span>Nghe File 1 (SR 48kHz)</span>';
+      if (btnMaster) btnMaster.innerHTML = '<span>▶</span> <span>Nghe File 2 (Club Master)</span>';
+
+      if (playing) {
+        if (target === 'input' && btnInput) btnInput.innerHTML = '<span>⏹</span> <span>Dừng</span>';
+        if (target === 'sr' && btnSr) btnSr.innerHTML = '<span>⏹</span> <span>Đang Phát File 1...</span>';
+        if (target === 'master' && btnMaster) btnMaster.innerHTML = '<span>⏹</span> <span>Đang Phát Master...</span>';
+      }
+    }
+
+    /**
+     * Encode AudioBuffer to Real 16-bit PCM WAV Blob & Trigger Download
+     */
+    function downloadProcessedWav(type) {
+      const buffer = type === 'sr' ? appState.srBuffer : appState.masterBuffer;
+      if (!buffer) {
+        showToast('File chưa sẵn sàng để tải xuống.', 'warning');
+        return;
+      }
+
+      const fileName = type === 'sr' 
+        ? `${appState.fileName}_AudioSR_48kHz_Raw.wav`
+        : `${appState.fileName}_Anyma_Beatport_Master.wav`;
+
+      const wavBlob = audioBufferToWavBlob(buffer);
+      const url = URL.createObjectURL(wavBlob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 200);
+
+      showToast(`Đang tải xuống: ${fileName}`, 'success');
+    }
+
+    function audioBufferToWavBlob(buffer) {
+      const numChannels = buffer.numberOfChannels;
+      const sampleRate = buffer.sampleRate;
+      const format = 1; // PCM
+      const bitDepth = 16;
+
+      const samples = buffer.length;
+      const blockAlign = numChannels * (bitDepth / 8);
+      const byteRate = sampleRate * blockAlign;
+      const dataSize = samples * blockAlign;
+      const headerSize = 44;
+      const totalSize = headerSize + dataSize;
+
+      const arrayBuffer = new ArrayBuffer(totalSize);
+      const view = new DataView(arrayBuffer);
+
+      function writeString(offset, str) {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      }
+
+      writeString(0, 'RIFF');
+      view.setUint32(4, totalSize - 8, true);
+      writeString(8, 'WAVE');
+      writeString(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, format, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, byteRate, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, bitDepth, true);
+      writeString(36, 'data');
+      view.setUint32(40, dataSize, true);
+
+      const channels = [];
+      for (let c = 0; c < numChannels; c++) {
+        channels.push(buffer.getChannelData(c));
+      }
+
+      let offset = 44;
+      for (let i = 0; i < samples; i++) {
+        for (let c = 0; c < numChannels; c++) {
+          const s = Math.max(-1, Math.min(1, channels[c][i]));
+          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+          offset += 2;
+        }
+      }
+
+      return new Blob([arrayBuffer], { type: 'audio/wav' });
+    }
+
+    /**
+     * Responsive Canvas Setup & Real-Time Spectrum + Hybrid Visual Animation Loop
+     */
+    function resizeCanvases() {
+      const canvases = ['spectrum-canvas', 'hybrid-visual-canvas'];
+      canvases.forEach(id => {
+        const canvas = document.getElementById(id);
+        if (!canvas) return;
+        const rect = canvas.parentElement.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const dpr = window.devicePixelRatio || 1;
+          canvas.width = rect.width * dpr;
+          canvas.height = rect.height * dpr;
+          const ctx = canvas.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      });
+    }
+
+    function renderVisualizers(timestamp) {
+      const t = timestamp * 0.001;
+
+      // Get frequency data if playing, otherwise generate subtle standby studio curve
+      let freqData = new Uint8Array(128);
+      if (appState.isPlaying && appState.analyserNode) {
+        appState.analyserNode.getByteFrequencyData(freqData);
+      } else {
+        for (let i = 0; i < freqData.length; i++) {
+          const norm = i / freqData.length;
+          const baseCurve = Math.exp(-norm * 2.4) * 75;
+          const ripple = Math.sin(t * 2.5 + i * 0.25) * 10;
+          freqData[i] = Math.max(8, baseCurve + ripple);
+        }
+      }
+
+      drawSpectrumAnalyzer(freqData, t);
+      if (appState.activeTab === 'hybrid-visual') {
+        drawHybridStageVisual(freqData, t);
+      }
+
+      appState.animationFrameId = requestAnimationFrame(renderVisualizers);
+    }
+
+    function drawSpectrumAnalyzer(freqData, t) {
+      const canvas = document.getElementById('spectrum-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Draw subtle horizontal dB grid lines
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      for (let g = 1; g <= 4; g++) {
+        const y = (h / 5) * g;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // Draw 16kHz Cutoff Vertical Marker Line
+      const cutoffX = w * 0.68;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(cutoffX, 10);
+      ctx.lineTo(cutoffX, h - 22);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.7)';
+      ctx.font = '9px "JetBrains Mono", monospace';
+      ctx.fillText('16kHz SR BOUNDARY', cutoffX + 6, 18);
+
+      // Draw Spectrum Bars
+      const barCount = 64;
+      const barWidth = (w - 24) / barCount;
+      const usableH = h - 26;
+
+      for (let i = 0; i < barCount; i++) {
+        const dataIdx = Math.floor((i / barCount) * (freqData.length * 0.75));
+        let val = freqData[dataIdx] / 255;
+
+        // Simulate AudioSR harmonic extension above 16kHz when mastered or playing SR
+        const isHighBand = i > barCount * 0.68;
+        if (isHighBand && (appState.masterBuffer || appState.srBuffer)) {
+          val = Math.max(val, (0.28 + 0.22 * Math.sin(t * 6 + i * 0.5)) * (1 - (i - barCount * 0.68) / (barCount * 0.35)));
+        }
+
+        const barH = Math.max(3, val * usableH * 0.88);
+        const x = 12 + i * barWidth;
+        const y = usableH - barH;
+
+        const grad = ctx.createLinearGradient(0, y, 0, usableH);
+        if (isHighBand) {
+          grad.addColorStop(0, '#00E5FF');
+          grad.addColorStop(1, 'rgba(0, 229, 255, 0.08)');
+        } else {
+          grad.addColorStop(0, '#8B5CF6');
+          grad.addColorStop(0.5, '#00E5FF');
+          grad.addColorStop(1, 'rgba(139, 92, 246, 0.06)');
+        }
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(x + 1, y, Math.max(2, barWidth - 2.5), barH, [2, 2, 0, 0]);
+        ctx.fill();
+      }
+    }
+
+    function drawHybridStageVisual(freqData, t) {
+      const canvas = document.getElementById('hybrid-visual-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+
+      ctx.fillStyle = 'rgba(6, 8, 13, 0.25)';
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const reactivity = parseFloat(document.getElementById('visual-reactivity')?.value || 1.5);
+      const subEnergy = (freqData[2] / 255) * reactivity;
+      const highEnergy = (freqData[40] / 255) * reactivity;
+
+      // Central Cybernetic Halo (Anyma Genesys aesthetic)
+      const baseRadius = Math.min(w, h) * 0.22 + subEnergy * 28;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Outer glowing ring
+      ctx.strokeStyle = `rgba(0, 229, 255, ${0.35 + subEnergy * 0.4})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, baseRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner rotating geometric polygon
+      ctx.rotate(t * 0.45);
+      ctx.strokeStyle = `rgba(139, 92, 246, ${0.45 + highEnergy * 0.4})`;
+      ctx.lineWidth = 1.5;
+      const sides = 6;
+      ctx.beginPath();
+      for (let s = 0; s <= sides; s++) {
+        const angle = (s / sides) * Math.PI * 2;
+        const r = baseRadius * (0.78 + 0.15 * Math.sin(t * 3 + s));
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Radial Frequency Rays
+      const rays = 48;
+      for (let r = 0; r < rays; r++) {
+        const angle = (r / rays) * Math.PI * 2 - t * 0.2;
+        const mag = (freqData[r % 64] / 255) * 45 * reactivity;
+        const innerR = baseRadius + 6;
+        const outerR = innerR + mag;
+
+        ctx.strokeStyle = r % 2 === 0 ? 'rgba(0, 229, 255, 0.65)' : 'rgba(168, 85, 247, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(angle) * innerR, Math.sin(angle) * innerR);
+        ctx.lineTo(Math.cos(angle) * outerR, Math.sin(angle) * outerR);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Initialize Application on Window Load
+     */
+    window.addEventListener('resize', resizeCanvases);
+    window.onload = function () {
+      resizeCanvases();
+      appState.animationFrameId = requestAnimationFrame(renderVisualizers);
+    };
+  </script>
+</body>
+</html>

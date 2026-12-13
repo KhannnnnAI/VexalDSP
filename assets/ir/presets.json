@@ -1,0 +1,166 @@
+{
+  "schema_version": "3.0",
+  "sample_rate": 48000,
+  "bit_depth": 24,
+  "ir_energy_norm": 1.0,
+  "air_shelf_hz": 7500.0,
+  "tone_shelf_hz": 4500.0,
+  "presets": [
+    {
+      "id": "studio_ref",
+      "category": "studio",
+      "name": "Studio Reference Control Room",
+      "short_name": "STUDIO",
+      "subtitle": "Nearfield Reference (Genelec 8351 / ATC SCM45) • 2m",
+      "description": "Phòng Master tiêu âm chuẩn: vang rất ngắn, đáp tuyến gần phẳng, dải cao mượt — soi chi tiết & cân bằng tổng thể, nghe lâu không mệt tai.",
+      "ir_file": "studio/studio_ref_48k.wav",
+      "rt60_sec": 0.28,
+      "pre_delay_ms": 4.5,
+      "wet_ratio": 0.14,
+      "crossfeed": 0.15,
+      "distance_m": 2.0,
+      "pa_limiter_enabled": false,
+      "pa_drive_db": 0.0,
+      "pa_ceiling_db": -0.5,
+      "speaker_eq": [
+        {
+          "type": "low_shelf",
+          "freq_hz": 55.0,
+          "q": 0.65,
+          "gain_db": 0.5
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 180.0,
+          "q": 1.0,
+          "gain_db": 0.0
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 3300.0,
+          "q": 0.85,
+          "gain_db": -0.5
+        },
+        {
+          "type": "high_shelf",
+          "freq_hz": 12000.0,
+          "q": 0.65,
+          "gain_db": -0.6
+        }
+      ],
+      "air_shelf_db": -0.12,
+      "air_lpf_hz": 21780.0,
+      "tone_trim_db": 0.0,
+      "sample_rate": 48000,
+      "ir_frames": 25416,
+      "ir_duration_sec": 0.529,
+      "ir_peak_dbfs": -20.29,
+      "ir_energy": 1.0,
+      "makeup_gain_db": 1.51
+    },
+    {
+      "id": "stage_foh",
+      "category": "stage",
+      "name": "Festival Mainstage — Line Array FOH",
+      "short_name": "STAGE",
+      "subtitle": "L-Acoustics K1 / d&b GSL • Open-Air FOH 30m",
+      "description": "Dàn Line Array ngoài trời tại bàn FOH 30m: Sub cardioid sâu & sạch, độ rộng lớn, dải cao suy hao tự nhiên theo không khí (ISO 9613) — kiểm tra độ phóng Lead/Vocal ở SPL lớn mà không chói.",
+      "ir_file": "stage/stage_foh_48k.wav",
+      "rt60_sec": 0.62,
+      "pre_delay_ms": 24.0,
+      "wet_ratio": 0.18,
+      "crossfeed": 0.18,
+      "distance_m": 30.0,
+      "pa_limiter_enabled": false,
+      "pa_drive_db": 0.0,
+      "pa_ceiling_db": -0.5,
+      "speaker_eq": [
+        {
+          "type": "low_shelf",
+          "freq_hz": 60.0,
+          "q": 0.68,
+          "gain_db": 2.6
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 240.0,
+          "q": 1.2,
+          "gain_db": -1.0
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 3400.0,
+          "q": 0.85,
+          "gain_db": -0.8
+        },
+        {
+          "type": "high_shelf",
+          "freq_hz": 9500.0,
+          "q": 0.65,
+          "gain_db": -1.8
+        }
+      ],
+      "air_shelf_db": -1.8,
+      "air_lpf_hz": 18700.0,
+      "tone_trim_db": 0.0,
+      "sample_rate": 48000,
+      "ir_frames": 51552,
+      "ir_duration_sec": 1.074,
+      "ir_peak_dbfs": -20.1,
+      "ir_energy": 1.0,
+      "makeup_gain_db": 1.93
+    },
+    {
+      "id": "club_floor",
+      "category": "club",
+      "name": "Club Main Dancefloor",
+      "short_name": "CLUB",
+      "subtitle": "Funktion-One / Void Club Stack • Dancefloor 10m",
+      "description": "Sàn nhảy Club kín có đám đông: Sub 40–80 Hz đấm ngực, vang ấm dày, dải cao được đám đông hấp thụ — kiểm tra lực Kick–Sub & độ quyện bản phối mà vẫn êm tai.",
+      "ir_file": "club/club_floor_48k.wav",
+      "rt60_sec": 1.05,
+      "pre_delay_ms": 12.0,
+      "wet_ratio": 0.24,
+      "crossfeed": 0.18,
+      "distance_m": 10.0,
+      "pa_limiter_enabled": false,
+      "pa_drive_db": 0.0,
+      "pa_ceiling_db": -0.5,
+      "speaker_eq": [
+        {
+          "type": "low_shelf",
+          "freq_hz": 64.0,
+          "q": 0.68,
+          "gain_db": 2.9
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 95.0,
+          "q": 1.3,
+          "gain_db": 0.7
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 3400.0,
+          "q": 0.85,
+          "gain_db": -1.1
+        },
+        {
+          "type": "high_shelf",
+          "freq_hz": 10000.0,
+          "q": 0.65,
+          "gain_db": -2.0
+        }
+      ],
+      "air_shelf_db": -0.6,
+      "air_lpf_hz": 20900.0,
+      "tone_trim_db": 0.0,
+      "sample_rate": 48000,
+      "ir_frames": 80976,
+      "ir_duration_sec": 1.687,
+      "ir_peak_dbfs": -22.37,
+      "ir_energy": 1.0,
+      "makeup_gain_db": 1.17
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+# ==============================================================================
+# AudioSR Studio Pro — Root .gitignore (Tri-Native: C# / Rust / Python / AI)
+# ==============================================================================
+
+# --- Python Environments & Caches ---
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+dist/
+build/
+
+# --- AI Model Weights & OpenVINO / ONNX Compiled Blobs (>100 MB) ---
+ov_cache/
+**/ov_cache/
+*.onnx
+*.pth
+*.th
+*.ckpt
+*.safetensors
+*.bin
+*.blob
+
+# --- Rust / Cargo Build Artifacts ---
+native_core/target/
+**/target/
+**/*.rs.bk
+*.pdb
+
+# --- .NET / C# Build Artifacts & Compiled Native Binaries ---
+desktop_app/**/bin/
+desktop_app/**/obj/
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.cache
+audiosr_ffi.dll
+audiosr_native*.pyd
+
+# --- Rendered Audio Outputs, Temp Stems & Local Test Media ---
+output/
+**/output/
+temp_audio/
+**/temp_audio/
+flagged/
+**/flagged/
+media.wav
+media.pkf
+*.pkf
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.wav
+
+# Keep Club/Stage Studio Impulse Response assets (< 1 MB total)
+!assets/ir/**/*.wav
+!assets/ir/presets.json
+
+# --- Local IDE, Agent Skills & Secrets ---
+.env
+.env.*
+.vscode/
+.idea/
+.agents/
+ui-ux-pro-max-skill-2.15.0/
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.log

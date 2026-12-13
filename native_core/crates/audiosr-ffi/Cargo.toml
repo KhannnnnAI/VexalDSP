@@ -1,0 +1,11 @@
+[package]
+name = "audiosr-ffi"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "audiosr_ffi"
+crate-type = ["cdylib"]
+
+[dependencies]
+audiosr-dsp-core = { path = "../audiosr-dsp-core" }

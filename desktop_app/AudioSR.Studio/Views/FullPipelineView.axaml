@@ -1,0 +1,413 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AudioSR.Studio.ViewModels"
+             xmlns:models="using:AudioSR.Studio.Models"
+             xmlns:ctrl="using:AudioSR.Studio.Controls"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="AudioSR.Studio.Views.FullPipelineView"
+             x:DataType="vm:FullPipelineViewModel">
+
+  <!-- ANALYZER-FIRST DAW CONSOLE LAYOUT: Signal Chain -> Hero Interactive Spectrum/Waveform -> Rotary Console Deck -->
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8" Margin="10">
+
+    <!-- ==================== 1. HORIZONTAL SIGNAL-FLOW MODULE RACK (Ozone-Style) ==================== -->
+    <Grid Grid.Row="0" ColumnDefinitions="1.35*,Auto,0.9*,Auto,1.05*,Auto,0.9*,Auto,1.05*,Auto,0.95*" ColumnSpacing="5">
+      <!-- Node 1: INPUT -->
+      <Border Grid.Column="0" Classes="chain-node active" Cursor="Hand" PointerPressed="OnPickInputPointerPressed" ToolTip.Tip="Bấm để chọn file hoặc kéo thả vào bất kỳ đâu">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <StackPanel Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="FolderOpen" FontSize="11" Foreground="{DynamicResource StudioCyanBrush}" />
+              <TextBlock Text="INPUT SOURCE" Classes="rack-header" FontSize="9" />
+            </StackPanel>
+            <TextBlock Text="{Binding InputFileName}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <ProgressBar Grid.Column="1" IsIndeterminate="True" Width="26" VerticalAlignment="Center" IsVisible="{Binding IsInspecting}" />
+        </Grid>
+      </Border>
+
+      <ic:SymbolIcon Grid.Column="1" Symbol="ChevronRight" FontSize="12" Foreground="{DynamicResource StudioTextDimBrush}" VerticalAlignment="Center" />
+
+      <!-- Node 2: TEMPO SYNC -->
+      <Border Grid.Column="2" Classes="chain-node">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Text="TEMPO SYNC" Classes="rack-header" FontSize="9" />
+            <TextBlock Text="{Binding ChainTempoText}" Classes="mono-val" FontSize="11" Foreground="{DynamicResource StudioGreenBrush}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <ToggleButton Grid.Column="1" Classes="hw-toggle" IsChecked="{Binding EnableTempoSync}" Padding="6,2" VerticalAlignment="Center" ToolTip.Tip="Bật / Tắt khóa BPM">
+            <ic:SymbolIcon Symbol="Power" FontSize="11" />
+          </ToggleButton>
+        </Grid>
+      </Border>
+
+      <ic:SymbolIcon Grid.Column="3" Symbol="ChevronRight" FontSize="12" Foreground="{DynamicResource StudioTextDimBrush}" VerticalAlignment="Center" />
+
+      <!-- Node 3: AUDIOSR 48K AI -->
+      <Border Grid.Column="4" Classes="chain-node active">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Text="AUDIOSR 48K AI" Classes="rack-header" FontSize="9" />
+            <TextBlock Text="{Binding ChainAiText}" Classes="mono-val" FontSize="11" Foreground="{DynamicResource StudioPrimaryHoverBrush}" />
+          </StackPanel>
+          <ToggleButton Grid.Column="1" Classes="hw-toggle violet" IsChecked="{Binding HybridDualGpu}" Padding="6,2" VerticalAlignment="Center" ToolTip.Tip="100% Dual-GPU (RTX + Intel iGPU)" Content="2×GPU" FontSize="9.5" />
+        </Grid>
+      </Border>
+
+      <ic:SymbolIcon Grid.Column="5" Symbol="ChevronRight" FontSize="12" Foreground="{DynamicResource StudioTextDimBrush}" VerticalAlignment="Center" />
+
+      <!-- Node 4: FIR CROSSOVER -->
+      <Border Grid.Column="6" Classes="chain-node">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Text="FIR X-OVER" Classes="rack-header" FontSize="9" />
+            <TextBlock Text="{Binding ChainCrossoverText}" Classes="mono-val" FontSize="11" Foreground="{DynamicResource StudioAmberBrush}" />
+          </StackPanel>
+          <ToggleButton Grid.Column="1" Classes="hw-toggle amber" IsChecked="{Binding AutoCrossover}" Padding="6,2" VerticalAlignment="Center" ToolTip.Tip="Auto-Sync theo Input Cutoff" Content="AUTO" FontSize="9.5" />
+        </Grid>
+      </Border>
+
+      <ic:SymbolIcon Grid.Column="7" Symbol="ChevronRight" FontSize="12" Foreground="{DynamicResource StudioTextDimBrush}" VerticalAlignment="Center" />
+
+      <!-- Node 5: GENRE LPF -->
+      <Border Grid.Column="8" Classes="chain-node">
+        <StackPanel Spacing="2">
+          <TextBlock Text="GENRE LPF CEILING" Classes="rack-header" FontSize="9" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding ChainLpfText}" Classes="mono-val" FontSize="11" Foreground="{DynamicResource StudioRoseBrush}" />
+            <TextBlock Text="{Binding SelectedGenreShort}" FontSize="10" Foreground="{DynamicResource StudioTextMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <ic:SymbolIcon Grid.Column="9" Symbol="ChevronRight" FontSize="12" Foreground="{DynamicResource StudioTextDimBrush}" VerticalAlignment="Center" />
+
+      <!-- Node 6: MASTER LIMITER -->
+      <Border Grid.Column="10" Classes="chain-node">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Text="MASTER OUT" Classes="rack-header" FontSize="9" />
+            <TextBlock Text="{Binding ChainLufsText}" Classes="mono-val" FontSize="11" Foreground="{DynamicResource StudioGreenBrush}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <ToggleButton Classes="hw-toggle" IsChecked="{Binding TrimTrailingSilence}" Padding="5,2" FontSize="9" Content="TRIM" ToolTip.Tip="Auto-Trim khoảng lặng số chết ≤ -65 dBFS (&gt; 3.5s) — Bảo toàn 100% Extended Mix DJ Outro" />
+            <ToggleButton Classes="hw-toggle" IsChecked="{Binding EnableEdmMastering}" Padding="6,2" ToolTip.Tip="Bật / Tắt Phase 2 Mastering">
+              <ic:SymbolIcon Symbol="Power" FontSize="11" />
+            </ToggleButton>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- ==================== 2. HERO INTERACTIVE ANALYZER STAGE (RTA + Draggable LPF/XO + Waveform) ==================== -->
+    <Border Grid.Row="1" Classes="studio-rack" Padding="0" ClipToBounds="True">
+      <Grid RowDefinitions="32,*">
+        <!-- Stage Toolbar -->
+        <Border Grid.Row="0"
+                Background="#0C101A"
+                BorderBrush="{DynamicResource StudioBorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="10,0">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <ic:SymbolIcon Symbol="Pulse" FontSize="14" Foreground="{DynamicResource StudioCyanBrush}" />
+              <TextBlock Text="INTERACTIVE RTA SPECTRUM &amp; FILTER STAGE" Classes="rack-header" FontSize="10" />
+              <TextBlock Text="• Kéo trực tiếp chấm đỏ LPF hoặc chấm vàng Crossover trên đồ thị" FontSize="10" Foreground="{DynamicResource StudioTextDimBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <!-- Deep Inspection Specs Inline Strip -->
+            <TextBlock Grid.Column="1"
+                       Text="{Binding SpecTempoDetail}"
+                       Classes="mono-val"
+                       FontSize="10"
+                       Foreground="{DynamicResource StudioTextSecondaryBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="12,0" />
+
+            <!-- Stage View Mode Switcher -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+              <Button Classes="seg-btn" Classes.active="{Binding IsStageSplit}" Command="{Binding SetStageModeCommand}" CommandParameter="0" Content="SPLIT" />
+              <Button Classes="seg-btn" Classes.active="{Binding IsStageRta}" Command="{Binding SetStageModeCommand}" CommandParameter="1" Content="RTA" />
+              <Button Classes="seg-btn" Classes.active="{Binding IsStageWave}" Command="{Binding SetStageModeCommand}" CommandParameter="2" Content="WAVE" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- 60 FPS Interactive Spectrum + Waveform Control -->
+        <ctrl:InteractiveSpectrumStageControl x:Name="HeroSpectrumStage"
+                                              Grid.Row="1"
+                                              AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                              WaveformPeaks="{Binding Root.WaveformPeaks}"
+                                              StereoWaveform="{Binding Root.StereoWaveform}"
+                                              PlaybackProgress="{Binding Root.PlaybackProgress}"
+                                              InputCutoffHz="{Binding Root.AnalyzerInputCutoffHz}"
+                                              GenreLpfKhz="{Binding HighLpfKhz}"
+                                              CrossoverHz="{Binding CrossoverFreqHz}"
+                                              IsAutoCrossover="{Binding AutoCrossover}"
+                                              ViewMode="{Binding StageViewMode}" />
+      </Grid>
+    </Border>
+
+    <!-- ==================== 3. CONSOLE PARAMETER DECK (Rotary Knobs + Genre Strip | Live Engine / QC) ==================== -->
+    <Grid Grid.Row="2" ColumnDefinitions="1.32*,0.68*" ColumnSpacing="10" Height="348">
+
+      <!-- LEFT DECK: Genre Preset Strip + 5 Rotary Hardware Knobs + Engine Controls + Render CTA -->
+      <Border Grid.Column="0" Classes="studio-rack" Padding="12,10">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
+
+          <!-- Row 0: Genre Preset Header + Smart BPM Suggestion -->
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <ic:SymbolIcon Symbol="Filter" IconVariant="Filled" FontSize="13" Foreground="{DynamicResource StudioRoseBrush}" />
+              <TextBlock Text="GENRE MASTERING PROFILES" Classes="rack-header" />
+            </StackPanel>
+
+            <TextBlock Grid.Column="1"
+                       Text="{Binding SelectedGenreTelemetry}"
+                       Classes="mono-val"
+                       FontSize="10"
+                       Foreground="{DynamicResource StudioTextMutedBrush}"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+
+            <!-- Smart BPM Suggestion Pill -->
+            <Button Grid.Column="2"
+                    IsVisible="{Binding HasGenreSuggestion}"
+                    Classes="violet-cta"
+                    Padding="8,3"
+                    FontSize="10"
+                    Command="{Binding ApplySuggestedGenreCommand}"
+                    ToolTip.Tip="{Binding SuggestedGenreBannerText}">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <ic:SymbolIcon Symbol="Sparkle" IconVariant="Filled" FontSize="11" />
+                <TextBlock Text="Áp Dụng Gợi Ý BPM" />
+              </StackPanel>
+            </Button>
+          </Grid>
+
+          <!-- Row 1: 7 Studio Genre Preset Pills (Single sleek 7-column bar!) -->
+          <ItemsControl Grid.Row="1" ItemsSource="{Binding GenreCards}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="7" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="models:GenreCardItem">
+                <Button Margin="0,0,5,0"
+                        Classes="genre-pill"
+                        Classes.selected="{Binding IsSelected}"
+                        Command="{Binding $parent[UserControl].((vm:FullPipelineViewModel)DataContext).SelectGenreCommand}"
+                        CommandParameter="{Binding Id}"
+                        ToolTip.Tip="{Binding Tagline}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding ShortName}" FontSize="10.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding LpfLabel}" Classes="mono-val" FontSize="9.5" Foreground="{DynamicResource StudioRoseBrush}" />
+                      <TextBlock Grid.Column="1" Text="{Binding LufsLabel}" Classes="mono-val" FontSize="9" Foreground="{DynamicResource StudioTextDimBrush}" />
+                    </Grid>
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Row 2: 5 HARDWARE ROTARY KNOBS RACK (Studio Mixer Feel!) -->
+          <Border Grid.Row="2" Classes="studio-well" Padding="10,6">
+            <UniformGrid Columns="5" VerticalAlignment="Center">
+              <ctrl:RotaryKnobControl Label="STUDIO LPF"
+                                      Minimum="16.5" Maximum="24.0" Step="0.1"
+                                      DefaultValue="{Binding GenreDefaultLpfKhz}"
+                                      Value="{Binding HighLpfKhz}"
+                                      ValueFormat="{}{0:F1}" Unit="kHz"
+                                      AccentColor="#F43F5E"
+                                      ToolTip.Tip="Kéo lên/xuống hoặc cuộn chuột • Xoay tới 24.0 kHz để bảo toàn 100% dải phổ 48 kHz Upscale (Bypass LPF) • Double-click đặt về mặc định thể loại" />
+
+              <ctrl:RotaryKnobControl Label="TARGET LUFS"
+                                      Minimum="-14.0" Maximum="-3.5" Step="0.2"
+                                      DefaultValue="{Binding GenreDefaultLufs}"
+                                      Value="{Binding TargetLufs}"
+                                      ValueFormat="{}{0:F1}" Unit="LUFS"
+                                      AccentColor="#10B981"
+                                      IsEnabled="{Binding EnableEdmMastering}" />
+
+              <ctrl:RotaryKnobControl Label="GUIDANCE"
+                                      Minimum="1.2" Maximum="3.8" Step="0.1"
+                                      DefaultValue="{Binding GenreDefaultGuidance}"
+                                      Value="{Binding GuidanceScale}"
+                                      ValueFormat="{}{0:F1}"
+                                      AccentColor="#22D3EE" />
+
+              <ctrl:RotaryKnobControl Label="DDIM STEPS"
+                                      Minimum="10" Maximum="100" Step="5"
+                                      DefaultValue="{Binding GenreDefaultSteps}"
+                                      Value="{Binding DdimSteps}"
+                                      ValueFormat="{}{0:F0}" Unit="st"
+                                      AccentColor="#8B5CF6" />
+
+              <ctrl:RotaryKnobControl Label="CROSSOVER"
+                                      Minimum="8000" Maximum="16000" Step="200"
+                                      DefaultValue="10000"
+                                      Value="{Binding CrossoverFreqHz}"
+                                      ValueFormat="{}{0:F0}" Unit="Hz"
+                                      AccentColor="#F59E0B"
+                                      IsEnabled="{Binding !AutoCrossover}"
+                                      ToolTip.Tip="Tắt AUTO trên thanh Signal Chain để xoay thủ công Crossover" />
+            </UniformGrid>
+          </Border>
+
+          <!-- Row 3: Compact Hardware Engine Selector Row -->
+          <Grid Grid.Row="3" ColumnDefinitions="*,*,*,*,1.35*,1.05*" ColumnSpacing="6">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <TextBlock Text="AI MODEL" Classes="rack-header" FontSize="9" />
+              <ComboBox ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding ModelName}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="2">
+              <TextBlock Text="VRAM BATCH" Classes="rack-header" FontSize="9" />
+              <ComboBox ItemsSource="{Binding BatchSizeOptions}" SelectedItem="{Binding ChunkBatchSize}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="2">
+              <TextBlock Text="SAMPLER" Classes="rack-header" FontSize="9" />
+              <ComboBox ItemsSource="{Binding SamplerOptions}" SelectedItem="{Binding SamplerType}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Spacing="2">
+              <TextBlock Text="VOCODER" Classes="rack-header" FontSize="9" />
+              <ComboBox ItemsSource="{Binding VocoderOptions}" SelectedItem="{Binding VocoderPrecision}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="4" Spacing="2">
+              <TextBlock Text="MASTER FORMAT" Classes="rack-header" FontSize="9" />
+              <ComboBox ItemsSource="{Binding ExportFormatOptions}" SelectedIndex="{Binding ExportFormatIndex}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="5" Spacing="2">
+              <TextBlock Text="TARGET BPM" Classes="rack-header" FontSize="9" />
+              <TextBox PlaceholderText="Auto BPM" Text="{Binding TargetBpmText}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Row 4: Full-Width Render CTA + Error Strip -->
+          <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Button Grid.Column="0" Classes="hw-btn" Click="OnPickInputFileClick" Height="38" Padding="12,0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ic:SymbolIcon Symbol="ArrowUpload" FontSize="14" Foreground="{DynamicResource StudioCyanBrush}" />
+                <TextBlock Text="LOAD AUDIO" />
+              </StackPanel>
+            </Button>
+
+            <Button Grid.Column="1"
+                    Classes="render-cta"
+                    Command="{Binding RunUpscaleCommand}"
+                    IsEnabled="{Binding !IsProcessing}"
+                    Height="38">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ic:SymbolIcon Symbol="Flash" IconVariant="Filled" FontSize="15" />
+                <TextBlock Text="RENDER AUDIOSR 48 KHZ + STUDIO MASTER" />
+              </StackPanel>
+            </Button>
+
+            <Button Grid.Column="2"
+                    Classes="hw-btn"
+                    Command="{Binding RunUpscaleCancelCommand}"
+                    IsVisible="{Binding IsProcessing}"
+                    Height="38"
+                    Padding="14,0"
+                    Content="ABORT" />
+          </Grid>
+        </Grid>
+      </Border>
+
+      <!-- RIGHT DECK: Tabbed AI PROGRESS / QC REPORT INSPECTOR -->
+      <Border Grid.Column="1" Classes="studio-rack" Padding="12,10">
+        <Grid RowDefinitions="Auto,*" RowSpacing="8">
+          <!-- Deck Sub-Tab Header -->
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button Classes="seg-btn" Classes.active="{Binding IsDeckProgress}" Command="{Binding SetRightDeckTabCommand}" CommandParameter="0" Content="AI TELEMETRY" />
+              <Button Classes="seg-btn" Classes.active="{Binding IsDeckQc}" Command="{Binding SetRightDeckTabCommand}" CommandParameter="1" Content="QC REPORT" />
+            </StackPanel>
+            <TextBlock Grid.Column="2"
+                       Text="{Binding OverallProgressPct, StringFormat='{}{0:F0}%'}"
+                       Classes="mono-val"
+                       FontSize="13"
+                       Foreground="{DynamicResource StudioGreenBrush}"
+                       VerticalAlignment="Center" />
+          </Grid>
+
+          <!-- Sub-Tab 0: Live DDIM Matrix + Outputs -->
+          <StackPanel Grid.Row="1" Spacing="8" IsVisible="{Binding IsDeckProgress}">
+            <TextBlock Text="{Binding ProgressStage}" FontSize="11" Foreground="{DynamicResource StudioTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding OverallProgressPct}" Height="6" />
+
+            <!-- DDIM Matrix Well -->
+            <Border Classes="studio-well" Padding="9,7">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="DDIM STEP MATRIX" Classes="rack-header" FontSize="9" />
+                  <TextBlock Grid.Column="1" Classes="mono-val" FontSize="10.5">
+                    <Run Text="{Binding CurrentDdimStep}" />
+                    <Run Text=" / " />
+                    <Run Text="{Binding TotalDdimSteps}" />
+                  </TextBlock>
+                </Grid>
+                <ctrl:StepMatrixControl Height="48"
+                                        CurrentStep="{Binding CurrentDdimStep}"
+                                        TotalSteps="{Binding TotalDdimSteps}"
+                                        IsActive="{Binding IsProcessing}" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding ChunkProgressText}" Classes="mono-val" FontSize="10" />
+                  <TextBlock Grid.Column="1" Text="{Binding DualGpuSplitText}" FontSize="10" Foreground="{DynamicResource StudioCyanBrush}" />
+                </Grid>
+                <TextBlock Text="{Binding SpeedEtaText}" Classes="caption" FontSize="10" />
+              </StackPanel>
+            </Border>
+
+            <!-- Output Action Cards -->
+            <Border Classes="studio-well" Padding="9,7" IsVisible="{Binding HasOutput}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="RENDERED OUTPUTS (LOADED TO A / B / C)" Classes="rack-header" FontSize="9" Foreground="{DynamicResource StudioGreenBrush}" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" IsVisible="{Binding SrOutputFilename, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock Text="{Binding SrOutputFilename}" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="seg-btn active-cyan" Command="{Binding PlaySrOutputCommand}" Content="PLAY B" />
+                  <Button Grid.Column="2" Classes="hw-btn" Command="{Binding RevealSrFileCommand}" Padding="6,3"><ic:SymbolIcon Symbol="FolderOpen" FontSize="12" /></Button>
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" IsVisible="{Binding MasterOutputFilename, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock Text="{Binding MasterOutputFilename}" FontSize="10.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="seg-btn active-emerald" Command="{Binding PlayMasterOutputCommand}" Content="PLAY C" />
+                  <Button Grid.Column="2" Classes="hw-btn" Command="{Binding RevealMasterFileCommand}" Padding="6,3"><ic:SymbolIcon Symbol="FolderOpen" FontSize="12" /></Button>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <!-- Error Banner -->
+            <Border IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    Background="#28EF4444"
+                    BorderBrush="{DynamicResource StudioDestructiveBrush}"
+                    BorderThickness="1"
+                    CornerRadius="5"
+                    Padding="8,5">
+              <TextBlock Text="{Binding ErrorMessage}" Foreground="#FCA5A5" FontSize="10.5" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+
+          <!-- Sub-Tab 1: Studio QC DataGrid -->
+          <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="6" IsVisible="{Binding IsDeckQc}">
+            <TextBlock Grid.Row="0" Text="{Binding QcSummaryTitle}" Classes="mono-val" FontSize="10.5" Foreground="{DynamicResource StudioCyanBrush}" />
+            <DataGrid Grid.Row="1"
+                      ItemsSource="{Binding QcRows}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      HeadersVisibility="Column">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Metric" Binding="{Binding Metric}" Width="1.2*" />
+                <DataGridTextColumn Header="Measured" Binding="{Binding Measured}" Width="1.3*" />
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="0.7*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,432 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AudioSR.Studio.ViewModels"
+             xmlns:models="using:AudioSR.Studio.Models"
+             xmlns:ctrl="using:AudioSR.Studio.Controls"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="AudioSR.Studio.Views.TestAnalyzerView"
+             x:DataType="vm:TestAnalyzerViewModel">
+
+  <!-- TAB TEST: PRO MINIMETERS 6-IN-1 AUDIO ANALYZER LAB + LIVE REALTIME STEMS + WASAPI SYSTEM LOOPBACK -->
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="7" Margin="10,8,10,8">
+
+    <!-- ==================== ROW 0: PRIMARY SOURCE & LAYOUT BAR ==================== -->
+    <Border Grid.Row="0" Classes="studio-rack" Padding="10,6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <!-- Input Source Switcher: FILE A/B/C vs LIVE SYSTEM AUDIO (WASAPI Loopback) -->
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="lcd-display" Padding="3">
+            <StackPanel Orientation="Horizontal" Spacing="3">
+              <Button Classes="seg-btn" Classes.active="{Binding IsFileMode}" Command="{Binding SelectFileSourceCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ic:SymbolIcon Symbol="MusicNote2" FontSize="12" />
+                  <TextBlock Text="FILE (A/B/C)" />
+                </StackPanel>
+              </Button>
+              <Button Classes="seg-btn" Classes.active-emerald="{Binding IsLiveSystemAudio}" Command="{Binding SelectLiveSystemAudioCommand}"
+                      ToolTip.Tip="Bắt trực tiếp âm thanh đang phát trên Windows (Adobe Audition, FL Studio, Ableton, Spotify, YouTube)!">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ic:SymbolIcon Symbol="HeadphonesSoundWave" FontSize="12" />
+                  <TextBlock Text="LIVE SYSTEM AUDIO" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Button Classes="violet-cta" Click="OnLoadTestFileClick" Padding="9,5">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="FolderOpen" FontSize="12" />
+              <TextBlock Text="LOAD FILE" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <!-- Center Status LCD -->
+        <Border Grid.Column="1" Classes="lcd-display" VerticalAlignment="Center" Padding="10,4">
+          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+            <Ellipse Width="7" Height="7" Fill="{DynamicResource StudioGreenBrush}" IsVisible="{Binding IsLiveSystemAudio}" />
+            <TextBlock Text="{Binding SourceStatusText}" Classes="mono-val" FontSize="10" Foreground="{DynamicResource StudioTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Border>
+
+        <!-- Right: Layout + Freeze + Reset -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Border Classes="lcd-display" Padding="3">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="seg-btn" Classes.active="{Binding IsStripMode}" Command="{Binding SetStripModeCommand}" Content="STRIP 6-IN-1" />
+              <Button Classes="seg-btn" Classes.active="{Binding IsGridMode}" Command="{Binding SetGridModeCommand}" Content="GRID 2×3" />
+            </StackPanel>
+          </Border>
+
+          <ToggleButton Classes="hw-toggle amber" IsChecked="{Binding IsFrozen}" Padding="8,4" Content="FREEZE" />
+          <Button Classes="hw-btn" Command="{Binding ResetMetersCommand}" Padding="8,4" Content="RESET LUFS" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ==================== ROW 1: STREAMLINED SINGLE-ROW DSP INSTRUMENT STRIP ==================== -->
+    <Border Grid.Row="1" Classes="studio-well" Padding="10,5">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <WrapPanel Grid.Column="0" Orientation="Horizontal" ItemSpacing="8" LineSpacing="5" VerticalAlignment="Center">
+          <!-- WAVE: MiniMeters, 7 Color, Mono + L/R split -->
+          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <TextBlock Text="WAVE" Classes="rack-header" FontSize="9" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding WaveColorOptions}" SelectedIndex="{Binding WaveColorMode}" MinHeight="26" Padding="7,2" FontSize="10.5" />
+            <ToggleButton Classes="hw-toggle cyan" IsChecked="{Binding WaveStereoSplit}" Padding="7,3" FontSize="10" Content="L/R" ToolTip.Tip="Chuyển đổi hiển thị Stereo L/R tách kênh hoặc Mono gộp" />
+          </StackPanel>
+
+          <Border Width="1" Height="16" Background="{DynamicResource StudioBorderSubtleBrush}" VerticalAlignment="Center" />
+
+          <!-- LUFS: Giữ toàn bộ 4 chế độ -->
+          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <TextBlock Text="LUFS" Classes="rack-header" FontSize="9" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding LoudnessModeOptions}" SelectedIndex="{Binding LoudnessMode}" MinHeight="26" Padding="7,2" FontSize="10.5" />
+          </StackPanel>
+
+          <Border Width="1" Height="16" Background="{DynamicResource StudioBorderSubtleBrush}" VerticalAlignment="Center" />
+
+          <!-- SPEC: Inferno & Viridis + GRID (cố định Linear 0-24k) -->
+          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <TextBlock Text="SPEC" Classes="rack-header" FontSize="9" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding PaletteOptions}" SelectedIndex="{Binding SpectrogramPaletteIndex}" MinHeight="26" Padding="7,2" FontSize="10.5" />
+            <ToggleButton Classes="hw-toggle cyan" IsChecked="{Binding ShowSpectrogramGrid}" Padding="7,3" FontSize="10" Content="GRID" />
+          </StackPanel>
+
+          <Border Width="1" Height="16" Background="{DynamicResource StudioBorderSubtleBrush}" VerticalAlignment="Center" />
+
+          <!-- SPECTRUM: Chỉ giữ chọn kênh loa (Stereo / Mid/Side / L / R) -->
+          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <TextBlock Text="SPECTRUM" Classes="rack-header" FontSize="9" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding SpectrumChannelOptions}" SelectedIndex="{Binding SpectrumChannelIndex}" MinHeight="26" Padding="7,2" FontSize="10.5" ToolTip.Tip="Chế độ kênh loa: Stereo, Mid/Side, hoặc L / R" />
+          </StackPanel>
+
+          <Border Width="1" Height="16" Background="{DynamicResource StudioBorderSubtleBrush}" VerticalAlignment="Center" />
+
+          <!-- OSC: Zoom (Click trực tiếp khung Oscilloscope để đổi luân phiên Mono <-> Stereo) -->
+          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <TextBlock Text="OSC" Classes="rack-header" FontSize="9" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding OscZoomOptions}" SelectedIndex="{Binding OscZoomIndex}" MinHeight="26" Padding="7,2" FontSize="10.5" />
+          </StackPanel>
+
+          <Border Width="1" Height="16" Background="{DynamicResource StudioBorderSubtleBrush}" VerticalAlignment="Center" />
+
+          <!-- SCOPE: Giữ DOTS + Trail -->
+          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <TextBlock Text="SCOPE" Classes="rack-header" FontSize="9" VerticalAlignment="Center" />
+            <ToggleButton Classes="hw-toggle" IsChecked="{Binding VectorDotMode}" Padding="7,3" FontSize="10" Content="DOTS" />
+            <ComboBox ItemsSource="{Binding PersistenceOptions}" SelectedIndex="{Binding PersistenceIndex}" MinHeight="26" Padding="7,2" FontSize="10.5" />
+          </StackPanel>
+        </WrapPanel>
+
+        <!-- Locked Surgical DSP Spec Badge -->
+        <Border Grid.Column="1" Classes="lcd-display" Padding="8,3" VerticalAlignment="Center">
+          <TextBlock Text="MULTIBAND • RAW • -96dB • 65K • 24K"
+                     Classes="mono-val"
+                     FontSize="9.2"
+                     Foreground="{DynamicResource StudioCyanBrush}"
+                     VerticalAlignment="Center" />
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ==================== ROW 2: REALTIME LIVE STEMS ISOLATION RACK (VISIBLE IN LIVE SYSTEM AUDIO) ==================== -->
+    <Border Grid.Row="2"
+            Classes="studio-rack"
+            Padding="10,6"
+            IsVisible="{Binding IsLiveSystemAudio}"
+            BorderBrush="{DynamicResource StudioPrimaryBrush}">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="5">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
+          <!-- Power & Engine Mode -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Classes="violet-cta"
+                    Command="{Binding ToggleLiveStemsCommand}"
+                    IsEnabled="{Binding !IsLiveStemsConnecting}"
+                    Padding="10,5">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ic:SymbolIcon Symbol="SoundWaveCircle" IconVariant="Filled" FontSize="13" />
+                <TextBlock Text="{Binding LiveStemsToggleLabel}" FontWeight="Bold" FontSize="10.5" />
+              </StackPanel>
+            </Button>
+
+            <ComboBox ItemsSource="{Binding LiveStemModeOptions}"
+                      SelectedIndex="{Binding LiveStemModeIndex}"
+                      MinHeight="28"
+                      MinWidth="168"
+                      Padding="8,3"
+                      FontSize="10.5"
+                      ToolTip.Tip="4-STEM HTDemucs (~400ms) hoặc 2-STEM MDX-HQ3 siêu nhanh (~280ms)" />
+          </StackPanel>
+
+          <!-- 4 DJ-Style Realtime Stem Mute / Solo Pads -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <!-- VOCALS -->
+            <Border Classes="lcd-display" Padding="4,3">
+              <StackPanel Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <ToggleButton Classes="hw-toggle" IsChecked="{Binding IsVocalsOn}" Padding="9,3" FontSize="10.5" FontWeight="Bold" Content="VOCALS" ToolTip.Tip="Bật / Tắt Vocals realtime (0 ms click-free)" />
+                  <ToggleButton Classes="hw-toggle amber" IsChecked="{Binding IsVocalsSolo}" Padding="5,3" FontSize="9.5" FontWeight="Bold" Content="S" ToolTip.Tip="Solo Vocals" />
+                </StackPanel>
+                <ProgressBar Minimum="0" Maximum="1" Value="{Binding VocalsPeakLevel}" Height="3" Foreground="#EC4899" Background="#22FFFFFF" />
+              </StackPanel>
+            </Border>
+
+            <!-- DRUMS / INSTRUMENTAL -->
+            <Border Classes="lcd-display" Padding="4,3">
+              <StackPanel Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <ToggleButton Classes="hw-toggle" IsChecked="{Binding IsDrumsOn}" Padding="9,3" FontSize="10.5" FontWeight="Bold" Content="{Binding Stem1PadLabel}" ToolTip.Tip="Bật / Tắt Drums (hoặc Instrumental) realtime" />
+                  <ToggleButton Classes="hw-toggle amber" IsChecked="{Binding IsDrumsSolo}" Padding="5,3" FontSize="9.5" FontWeight="Bold" Content="S" ToolTip.Tip="Solo Drums / Instrumental" />
+                </StackPanel>
+                <ProgressBar Minimum="0" Maximum="1" Value="{Binding DrumsPeakLevel}" Height="3" Foreground="#F59E0B" Background="#22FFFFFF" />
+              </StackPanel>
+            </Border>
+
+            <!-- BASS (4-Stem only) -->
+            <Border Classes="lcd-display" Padding="4,3" IsVisible="{Binding IsLive4StemMode}">
+              <StackPanel Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <ToggleButton Classes="hw-toggle cyan" IsChecked="{Binding IsBassOn}" Padding="9,3" FontSize="10.5" FontWeight="Bold" Content="BASS" ToolTip.Tip="Bật / Tắt Bass realtime" />
+                  <ToggleButton Classes="hw-toggle amber" IsChecked="{Binding IsBassSolo}" Padding="5,3" FontSize="9.5" FontWeight="Bold" Content="S" ToolTip.Tip="Solo Bass" />
+                </StackPanel>
+                <ProgressBar Minimum="0" Maximum="1" Value="{Binding BassPeakLevel}" Height="3" Foreground="#06B6D4" Background="#22FFFFFF" />
+              </StackPanel>
+            </Border>
+
+            <!-- OTHER / SYNTH (4-Stem only) -->
+            <Border Classes="lcd-display" Padding="4,3" IsVisible="{Binding IsLive4StemMode}">
+              <StackPanel Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <ToggleButton Classes="hw-toggle" IsChecked="{Binding IsOtherOn}" Padding="9,3" FontSize="10.5" FontWeight="Bold" Content="OTHER" ToolTip.Tip="Bật / Tắt Synth / Other realtime" />
+                  <ToggleButton Classes="hw-toggle amber" IsChecked="{Binding IsOtherSolo}" Padding="5,3" FontSize="9.5" FontWeight="Bold" Content="S" ToolTip.Tip="Solo Other / Synth" />
+                </StackPanel>
+                <ProgressBar Minimum="0" Maximum="1" Value="{Binding OtherPeakLevel}" Height="3" Foreground="#10B981" Background="#22FFFFFF" />
+              </StackPanel>
+            </Border>
+
+            <Button Classes="hw-btn" Command="{Binding ResetLiveStemsCommand}" Padding="7,4" FontSize="9.5" Content="ALL ON" ToolTip.Tip="Bật lại toàn bộ các stem" />
+          </StackPanel>
+
+          <!-- Telemetry Badge -->
+          <Border Grid.Column="2" Classes="lcd-display" Padding="8,3" VerticalAlignment="Center" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding LiveStemTelemetryText}" Classes="mono-val" FontSize="9.3" Foreground="{DynamicResource StudioCyanBrush}" TextTrimming="CharacterEllipsis" />
+          </Border>
+
+          <!-- Direct Output Toggle + Quick Output Device Switcher & APPLY + Trim -->
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <ToggleButton Classes="hw-toggle cyan"
+                          IsChecked="{Binding IsDirectAudioOut}"
+                          Padding="7,4"
+                          FontSize="9.5"
+                          Content="ONLY STEMS"
+                          ToolTip.Tip="Chỉ phát DUY NHẤT tiếng đã tách Stem (tắt tiếng gốc &lt;= -110 dB / -∞ dB Virtual Sink)" />
+            <ComboBox ItemsSource="{Binding Root.AudioRouting.WasapiDevices}"
+                      SelectedItem="{Binding Root.AudioRouting.SelectedMasterWasapi}"
+                      IsVisible="{Binding Root.AudioRouting.IsWasapiAny}"
+                      MinHeight="26"
+                      MaxWidth="175"
+                      Padding="6,2"
+                      FontSize="9.8"
+                      ToolTip.Tip="Chọn thiết bị phát đầu ra (Tai nghe / Loa / DAC) — đồng bộ với nút OUT trên thanh tiêu đề" />
+            <Button Classes="violet-cta"
+                    Command="{Binding Root.AudioRouting.ApplyRoutingCommand}"
+                    Padding="8,4"
+                    FontSize="9.5"
+                    Content="APPLY"
+                    ToolTip.Tip="Áp dụng &amp; chuyển đổi ngay sang thiết bị âm thanh vừa chọn" />
+            <Slider Minimum="-12"
+                    Maximum="12"
+                    Value="{Binding DirectOutputTrimDb}"
+                    Width="62"
+                    VerticalAlignment="Center"
+                    ToolTip.Tip="Tinh chỉnh âm lượng đầu ra (-12 đến +12 dB)" />
+            <Button Classes="hw-btn"
+                    Command="{Binding ResetDirectTrimCommand}"
+                    Padding="4,3"
+                    FontSize="9"
+                    Content="{Binding DirectTrimLabel}"
+                    ToolTip.Tip="Click để đưa Trim về 0.0 dB" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Error Banner -->
+        <TextBlock Grid.Row="1"
+                   Text="{Binding ErrorText}"
+                   IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   FontSize="10"
+                   Foreground="{DynamicResource StudioRoseBrush}" />
+      </Grid>
+    </Border>
+
+    <!-- ==================== ROW 3: DJ-STYLE TOP OVERVIEW WAVEFORM DECK (SYNCED FILE & LIVE) ==================== -->
+    <Border Grid.Row="3" Classes="studio-rack" Padding="6,5">
+      <ctrl:WaveformSeekControl x:Name="TestLabWaveform"
+                                Height="56"
+                                IsLiveMode="{Binding IsLiveSystemAudio}"
+                                AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                IsFrozen="{Binding IsFrozen}"
+                                ColorMode="{Binding WaveColorMode}"
+                                IsStereoSplit="{Binding WaveStereoSplit}"
+                                Peaks="{Binding Root.WaveformPeaks}"
+                                StereoWaveform="{Binding Root.StereoWaveform}"
+                                Progress="{Binding Root.PlaybackProgress}" />
+    </Border>
+
+    <!-- ==================== ROW 4: MAIN ANALYZER STAGE ==================== -->
+    <Grid Grid.Row="4">
+
+      <!-- MODE 1: MINIMETERS HORIZONTAL 6-IN-1 STRIP + EXPANDED SURGICAL DUAL STAGE -->
+      <Grid IsVisible="{Binding IsStripMode}" RowDefinitions="Auto,*" RowSpacing="8">
+        <!-- Top Horizontal OLED Strip: 50% Scrolling Waveform + 50% (LUFS | Phase Wheel | Oscilloscope) -->
+        <Border Grid.Row="0" Classes="oled-scope" Height="186" Padding="6">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <!-- Left 50%: Wide Multiband Scrolling Waveform -->
+            <ctrl:MultibandWaveformControl Grid.Column="0"
+                                           AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                           IsFrozen="{Binding IsFrozen}"
+                                           ColorMode="{Binding WaveColorMode}"
+                                           IsStereoSplit="{Binding WaveStereoSplit}" />
+
+            <!-- Right 50%: 3 Remaining Instruments (LUFS | Phase Wheel | Oscilloscope) -->
+            <Grid Grid.Column="1" ColumnDefinitions="0.82*,1.06*,1.12*" ColumnSpacing="8">
+              <ctrl:CompactLufsBarControl Grid.Column="0"
+                                          AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                          IsFrozen="{Binding IsFrozen}"
+                                          LoudnessMode="{Binding LoudnessMode}" />
+
+              <ctrl:VectorscopeControl Grid.Column="1"
+                                       AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                       IsFrozen="{Binding IsFrozen}"
+                                       DotMode="{Binding VectorDotMode}"
+                                       PersistenceFrames="{Binding VectorPersistenceFrames}" />
+
+              <ctrl:OscilloscopeControl Grid.Column="2"
+                                        AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                        IsFrozen="{Binding IsFrozen}"
+                                        StereoDualTrace="{Binding OscStereoDualTrace, Mode=TwoWay}"
+                                        ZoomFactor="{Binding OscZoomFactor}"
+                                        ToolTip.Tip="Click trực tiếp để luân phiên chuyển MONO ↔ STEREO (L+R)" />
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- Expanded Surgical Dual Stage (Big Spectrogram + Big MiniMeters Spectrum) -->
+        <Grid Grid.Row="1" ColumnDefinitions="1.02*,0.98*" ColumnSpacing="8">
+          <Border Grid.Column="0" Classes="studio-rack" Padding="8">
+            <Grid RowDefinitions="Auto,*" RowSpacing="5">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <TextBlock Text="SURGICAL SPECTROGRAM — LINEAR 0–24K (DI CHUỘT ĐỌC Hz | NỐT NHẠC • SOI CẮT 16K–24K)" Classes="rack-header" FontSize="9.5" />
+                <TextBlock Grid.Column="1" Classes="mono-val" FontSize="9.5" Foreground="{DynamicResource StudioAmberBrush}">
+                  <Run Text="M:" /><Run Text="{Binding Root.LiveAnalysis.MomentaryLufs, StringFormat='{}{0:F2}'}" />
+                  <Run Text="  S:" /><Run Text="{Binding Root.LiveAnalysis.ShortTermLufs, StringFormat='{}{0:F2}'}" />
+                  <Run Text="  I:" /><Run Text="{Binding Root.LiveAnalysis.IntegratedLufs, StringFormat='{}{0:F2}'}" />
+                  <Run Text=" LUFS" />
+                </TextBlock>
+              </Grid>
+              <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+                <ctrl:ScrollingSpectrogramControl AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                                  IsFrozen="{Binding IsFrozen}"
+                                                  ShowFrequencyGrid="{Binding ShowSpectrogramGrid}"
+                                                  UseLogScale="False"
+                                                  PaletteIndex="{Binding SpectrogramPaletteIndex}" />
+              </Border>
+            </Grid>
+          </Border>
+
+          <Border Grid.Column="1" Classes="studio-rack" Padding="8">
+            <Grid RowDefinitions="Auto,*" RowSpacing="5">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <TextBlock Text="HIGH-RES SPECTRUM — MULTIBAND RAW • FFT 65536 • 0–24K (DI CHUỘT ĐỌC dBFS | Hz | CENTS)" Classes="rack-header" FontSize="9.5" />
+                <TextBlock Grid.Column="1" Text="{Binding Root.LiveAnalysis.PeakPitchReadout}" Classes="mono-val" FontSize="9.5" Foreground="{DynamicResource StudioCyanBrush}" />
+              </Grid>
+              <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+                <ctrl:PitchSpectrumControl x:Name="StageSpectrum"
+                                           AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                           IsFrozen="{Binding IsFrozen}"
+                                           DrawStyle="0"
+                                           ThemeIndex="2"
+                                           ChannelMode="{Binding SpectrumChannelIndex}"
+                                           UseLinearScale="True"
+                                           ShowPeakHold="False"
+                                           ShowGrid="True"
+                                           IsCompactMode="False"
+                                           FloorDb="-96" />
+              </Border>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <!-- MODE 2: EXPANDED 2×3 LAB DIAGNOSTIC GRID -->
+      <Grid IsVisible="{Binding IsGridMode}" RowDefinitions="*,*" ColumnDefinitions="*,*,*" RowSpacing="8" ColumnSpacing="8">
+        <Border Grid.Row="0" Grid.Column="0" Classes="studio-rack" Padding="8">
+          <Grid RowDefinitions="Auto,*" RowSpacing="5">
+            <TextBlock Text="1. MULTIBAND STEREO WAVEFORM" Classes="rack-header" FontSize="9.5" />
+            <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+              <ctrl:MultibandWaveformControl AnalysisFrame="{Binding Root.LiveAnalysis}" IsFrozen="{Binding IsFrozen}" ColorMode="{Binding WaveColorMode}" IsStereoSplit="{Binding WaveStereoSplit}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="0" Grid.Column="1" Classes="studio-rack" Padding="8">
+          <Grid RowDefinitions="Auto,*" RowSpacing="5">
+            <TextBlock Text="2. SPECTROGRAM 0–24K (HOVER FOR Hz / NOTE)" Classes="rack-header" FontSize="9.5" />
+            <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+              <ctrl:ScrollingSpectrogramControl AnalysisFrame="{Binding Root.LiveAnalysis}" IsFrozen="{Binding IsFrozen}" ShowFrequencyGrid="{Binding ShowSpectrogramGrid}" UseLogScale="False" PaletteIndex="{Binding SpectrogramPaletteIndex}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="0" Grid.Column="2" Classes="studio-rack" Padding="8">
+          <Grid RowDefinitions="Auto,*" RowSpacing="5">
+            <TextBlock Text="3. MULTIBAND RAW SPECTRUM (65K • 0–24K)" Classes="rack-header" FontSize="9.5" />
+            <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+              <ctrl:PitchSpectrumControl x:Name="GridSpectrum"
+                                         AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                         IsFrozen="{Binding IsFrozen}"
+                                         DrawStyle="0"
+                                         ThemeIndex="2"
+                                         ChannelMode="{Binding SpectrumChannelIndex}"
+                                         UseLinearScale="True"
+                                         ShowPeakHold="False"
+                                         ShowGrid="True"
+                                         IsCompactMode="False"
+                                         FloorDb="-96" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="0" Classes="studio-rack" Padding="8">
+          <Grid RowDefinitions="Auto,*" RowSpacing="5">
+            <TextBlock Text="4. ITU-R BS.1770-4 LUFS &amp; TRUE PEAK" Classes="rack-header" FontSize="9.5" />
+            <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+              <ctrl:CompactLufsBarControl AnalysisFrame="{Binding Root.LiveAnalysis}" IsFrozen="{Binding IsFrozen}" LoudnessMode="{Binding LoudnessMode}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="1" Classes="studio-rack" Padding="8">
+          <Grid RowDefinitions="Auto,*" RowSpacing="5">
+            <TextBlock Text="5. PHASE ANALYSIS WHEEL (MONO / INVERSE / L / R)" Classes="rack-header" FontSize="9.5" />
+            <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+              <ctrl:VectorscopeControl AnalysisFrame="{Binding Root.LiveAnalysis}" IsFrozen="{Binding IsFrozen}" DotMode="{Binding VectorDotMode}" PersistenceFrames="{Binding VectorPersistenceFrames}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Grid.Column="2" Classes="studio-rack" Padding="8">
+          <Grid RowDefinitions="Auto,*" RowSpacing="5">
+            <TextBlock Text="6. OSCILLOSCOPE (CLICK: MONO ↔ STEREO)" Classes="rack-header" FontSize="9.5" />
+            <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+              <ctrl:OscilloscopeControl AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                        IsFrozen="{Binding IsFrozen}"
+                                        StereoDualTrace="{Binding OscStereoDualTrace, Mode=TwoWay}"
+                                        ZoomFactor="{Binding OscZoomFactor}"
+                                        ToolTip.Tip="Click trực tiếp để luân phiên chuyển MONO ↔ STEREO (L+R)" />
+            </Border>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

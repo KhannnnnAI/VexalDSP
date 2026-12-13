@@ -1,0 +1,380 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Base Studio Typography -->
+  <Style Selector="Window">
+    <Setter Property="FontFamily" Value="{StaticResource StudioFontSans}" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextPrimaryBrush}" />
+    <Setter Property="Background" Value="{DynamicResource StudioCanvasBrush}" />
+  </Style>
+
+  <!-- Anodized Rack Module Surface -->
+  <Style Selector="Border.studio-rack">
+    <Setter Property="Background" Value="{DynamicResource StudioCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+
+  <Style Selector="Border.studio-well">
+    <Setter Property="Background" Value="{DynamicResource StudioBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
+
+  <!-- OLED Black Analyzer / LCD Housing -->
+  <Style Selector="Border.lcd-display">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
+  <Style Selector="Border.oled-scope">
+    <Setter Property="Background" Value="#000000" />
+    <Setter Property="BorderBrush" Value="#1B2232" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <!-- Signal-Chain Module Node (Ozone-style Horizontal Rack) -->
+  <Style Selector="Border.chain-node">
+    <Setter Property="Background" Value="{DynamicResource StudioCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="10,7" />
+  </Style>
+  <Style Selector="Border.chain-node.active">
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioPrimaryBrush}" />
+    <Setter Property="Background" Value="#161C2E" />
+  </Style>
+
+  <!-- Typography Classes -->
+  <Style Selector="TextBlock.rack-header">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LetterSpacing" Value="1.1" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextMutedBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.section-title">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextPrimaryBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextMutedBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.mono-val">
+    <Setter Property="FontFamily" Value="{StaticResource StudioFontMono}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioCyanBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.lcd-text">
+    <Setter Property="FontFamily" Value="{StaticResource StudioFontMono}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextPrimaryBrush}" />
+  </Style>
+
+  <!-- Topbar Workspace Tab Pill -->
+  <Style Selector="Button.daw-tab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextMutedBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="11,5" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.daw-tab:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioElevatedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.daw-tab.active">
+    <Setter Property="Background" Value="{DynamicResource StudioPurpleGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioPrimaryBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Chromeless Window Caption Button -->
+  <Style Selector="Button.win-caption">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextMutedBrush}" />
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.win-caption:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioElevatedBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.win-caption.close:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#DC2626" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Hardware Console Push Button -->
+  <Style Selector="Button.hw-btn">
+    <Setter Property="Background" Value="{DynamicResource StudioElevatedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="9,5" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.hw-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#253049" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Segmented Matrix Pill (A/B/C, Monitor Filter, Sub-Tabs) -->
+  <Style Selector="Button.seg-btn">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextMutedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.seg-btn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioElevatedBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.seg-btn.active">
+    <Setter Property="Background" Value="{DynamicResource StudioPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioPrimaryHoverBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Button.seg-btn.active-cyan">
+    <Setter Property="Background" Value="{DynamicResource StudioCyanBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioCyanBrush}" />
+    <Setter Property="Foreground" Value="#04060A" />
+  </Style>
+  <Style Selector="Button.seg-btn.active-emerald">
+    <Setter Property="Background" Value="{DynamicResource StudioGreenBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioGreenBrush}" />
+    <Setter Property="Foreground" Value="#04060A" />
+  </Style>
+  <Style Selector="Button.seg-btn.active-rose">
+    <Setter Property="Background" Value="{DynamicResource StudioRoseBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioRoseBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+
+  <!-- Hardware ToggleButton (Replaces ugly Windows CheckBoxes!) -->
+  <Style Selector="ToggleButton.hw-toggle">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextMutedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="ToggleButton.hw-toggle:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioElevatedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextPrimaryBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.hw-toggle:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioGreenGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioGreenBrush}" />
+    <Setter Property="Foreground" Value="#6EE7B7" />
+  </Style>
+  <Style Selector="ToggleButton.hw-toggle.violet:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioPurpleGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioPrimaryBrush}" />
+    <Setter Property="Foreground" Value="#DDD6FE" />
+  </Style>
+  <Style Selector="ToggleButton.hw-toggle.cyan:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioCyanGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioCyanBrush}" />
+    <Setter Property="Foreground" Value="#67E8F9" />
+  </Style>
+  <Style Selector="ToggleButton.hw-toggle.amber:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioAmberGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioAmberBrush}" />
+    <Setter Property="Foreground" Value="#FCD34D" />
+  </Style>
+
+  <!-- Studio Primary Render CTA (Emerald Glow) -->
+  <Style Selector="Button.render-cta">
+    <Setter Property="Background" Value="{DynamicResource StudioGreenBrush}" />
+    <Setter Property="Foreground" Value="#04060A" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LetterSpacing" Value="0.6" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="16,9" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.render-cta:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#34D399" />
+    <Setter Property="Foreground" Value="#04060A" />
+  </Style>
+  <Style Selector="Button.render-cta:disabled /template/ ContentPresenter">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+
+  <!-- Studio Violet Accent Button -->
+  <Style Selector="Button.violet-cta">
+    <Setter Property="Background" Value="{DynamicResource StudioPrimaryBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="11,6" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.violet-cta:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioPrimaryHoverBrush}" />
+  </Style>
+
+  <!-- Genre Preset Pill -->
+  <Style Selector="Button.genre-pill">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="9,6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.genre-pill:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioCardHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.genre-pill.selected">
+    <Setter Property="Background" Value="{DynamicResource StudioPurpleGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioPrimaryBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+
+  <!-- Club & Stage Hardware Speaker Monitor Pad -->
+  <Style Selector="Button.speaker-pad">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.speaker-pad:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource StudioCardHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrongBrush}" />
+  </Style>
+  <Style Selector="Button.speaker-pad.selected-club">
+    <Setter Property="Background" Value="{DynamicResource StudioCyanGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioCyanBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Button.speaker-pad.selected-stage">
+    <Setter Property="Background" Value="{DynamicResource StudioAmberGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioAmberBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Button.speaker-pad.selected-bypass">
+    <Setter Property="Background" Value="{DynamicResource StudioGreenGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioGreenBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Button.speaker-pad.selected-studio">
+    <Setter Property="Background" Value="{DynamicResource StudioGreenGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioGreenBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Button.speaker-pad.selected-raw">
+    <Setter Property="Background" Value="{DynamicResource StudioPurpleGlowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioPrimaryBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="Button.env-pad">
+    <Setter Property="MinHeight" Value="74" />
+    <Setter Property="Padding" Value="12,9" />
+  </Style>
+
+  <!-- Sleek Dark Overrides for ComboBox, TextBox, ProgressBar & DataGrid -->
+  <Style Selector="ComboBox">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="9,4" />
+  </Style>
+
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="9,5" />
+  </Style>
+
+  <Style Selector="ProgressBar">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioPrimaryBrush}" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="MinHeight" Value="6" />
+  </Style>
+
+  <Style Selector="DataGrid">
+    <Setter Property="Background" Value="{DynamicResource StudioLcdBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StudioBorderSubtleBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="RowBackground" Value="#080B12" />
+    <Setter Property="GridLinesVisibility" Value="Horizontal" />
+    <Setter Property="HorizontalGridLinesBrush" Value="#142033" />
+    <Setter Property="FontSize" Value="11.5" />
+  </Style>
+  <Style Selector="DataGridColumnHeader">
+    <Setter Property="Background" Value="#101522" />
+    <Setter Property="Foreground" Value="{DynamicResource StudioTextMutedBrush}" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="DataGridCell">
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MaxWidth" Value="560" />
+  </Style>
+</Styles>
