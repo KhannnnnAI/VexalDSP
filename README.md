@@ -9,6 +9,8 @@
 **Tri-Native AI Audio Super-Resolution, Mastering, Club/Stage Acoustic QC, Real-Time Live Stems & MiniMeters Studio Suite for Windows.**
 
 > Built upon a modified and restructured version of **[AudioSR (`haoheliu/versatile_audio_super_resolution`)](https://github.com/haoheliu/versatile_audio_super_resolution)**, re-architected into a unified Windows desktop mastering, metering, and real-time DSP workstation.
+>
+> 📖 **Tài liệu hướng dẫn sử dụng chi tiết (Tiếng Việt)**: xem tại **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)**
 
 ---
 
@@ -88,7 +90,8 @@ VexalDSP/
 ├── assets/                               # Acoustic Runtime Assets
 │   └── ir/                               # Studio / Stage / Club Impulse Responses + presets.json
 │
-├── docs/                                 # Consolidated Architecture, Design & Plans
+├── docs/                                 # Consolidated User Guide, Architecture, Design & Plans
+│   ├── USER_GUIDE.md                     # Detailed Vietnamese User Manual (all 7 tabs + Mini Bar)
 │   ├── architecture/                     # System specs, EDM AudioSR model & latency design
 │   ├── design/                           # Studio design system & console mockup
 │   └── plans/                            # Staged engineering execution plans
