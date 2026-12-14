@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/audiosr-dsp-core",
+    "crates/audiosr-live-stems",
     "crates/audiosr-py",
     "crates/audiosr-ffi",
 ]

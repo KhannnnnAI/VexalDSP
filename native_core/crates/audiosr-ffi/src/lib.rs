@@ -15,6 +15,7 @@ use audiosr_dsp_core::stem_mixer::{
     ResidualBlendMode, StemChannelConfig, StemMixerEngine, StemMixerMeters, MAX_STEM_CHANNELS,
 };
 use audiosr_dsp_core::waveform::compute_stereo_waveform_from_file;
+use audiosr_live_stems::{EpPreference, LiveEngineMode, LiveEngineTelemetry, RealtimeStemEngine};
 use std::ffi::CStr;
 use std::os::raw::c_char;
 use std::path::Path;
@@ -606,5 +607,200 @@ pub unsafe extern "C" fn stem_mixer_process(
     if !out_meters.is_null() {
         *out_meters = meters;
     }
+    1
+}
+
+// =========================================================================
+// 7. REAL-TIME (< 100 ms) CAUSAL ONNX LIVE STEM ENGINE
+// =========================================================================
+
+/// Create and start the in-process 3-thread real-time stem separation engine.
+/// - `model_path_utf8`: path to Causal ONNX model (empty string or null = STFT/iSTFT Identity Passthrough)
+/// - `ep_mode`: `0=Auto (DirectML->CUDA->CPU)`, `1=DirectML`, `2=CUDA`, `3=CPU`
+/// - `dml_device_id`: DirectML GPU adapter index (`0` = primary GPU, `1` = secondary/iGPU)
+/// - `sample_rate`: capture/render sample rate (e.g. `44100` or `48000`)
+/// - `n_fft`: `0` -> default `2048`
+/// - `hop_size`: `0` -> default `512`
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_create(
+    model_path_utf8: *const c_char,
+    ep_mode: i32,
+    dml_device_id: i32,
+    sample_rate: i32,
+    n_fft: i32,
+    hop_size: i32,
+) -> *mut RealtimeStemEngine {
+    let model_path = if !model_path_utf8.is_null() {
+        CStr::from_ptr(model_path_utf8)
+            .to_str()
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(Path::new)
+    } else {
+        None
+    };
+
+    match RealtimeStemEngine::create(
+        model_path,
+        EpPreference::from_i32(ep_mode),
+        dml_device_id.max(0),
+        sample_rate.max(8000) as usize,
+        n_fft.max(0) as usize,
+        hop_size.max(0) as usize,
+    ) {
+        Ok(engine) => Box::into_raw(Box::new(engine)),
+        Err(e) => {
+            eprintln!("[audiosr_ffi] live_engine_create failed: {e}");
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Create and start the 3-thread **Hybrid HQ Engine** (`1 = 2-Stem HQ Fast ~135ms`,
+/// `2 = 4-Stem Cascaded Hybrid HQ ~148ms` fusing `MDX-HQ3 dim_t=32` + `Band-SCNet Causal 2.60M`).
+#[no_mangle]
+pub unsafe extern "C" fn live_hybrid_engine_create(
+    mdx_model_path_utf8: *const c_char,
+    scnet_model_path_utf8: *const c_char,
+    hybrid_mode: i32,
+    ep_mode: i32,
+    dml_device_id: i32,
+    sample_rate: i32,
+) -> *mut RealtimeStemEngine {
+    let mdx_path = if !mdx_model_path_utf8.is_null() {
+        CStr::from_ptr(mdx_model_path_utf8)
+            .to_str()
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(Path::new)
+    } else {
+        None
+    };
+
+    let scnet_path = if !scnet_model_path_utf8.is_null() {
+        CStr::from_ptr(scnet_model_path_utf8)
+            .to_str()
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(Path::new)
+    } else {
+        None
+    };
+
+    match RealtimeStemEngine::create_hybrid(
+        mdx_path,
+        scnet_path,
+        LiveEngineMode::from_i32(hybrid_mode),
+        EpPreference::from_i32(ep_mode),
+        dml_device_id.max(0),
+        sample_rate.max(8000) as usize,
+    ) {
+        Ok(engine) => Box::into_raw(Box::new(engine)),
+        Err(e) => {
+            eprintln!("[audiosr_ffi] live_hybrid_engine_create failed: {e}");
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_destroy(ptr: *mut RealtimeStemEngine) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+/// Push interleaved stereo float32 frames from Capture thread (zero heap allocations).
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_push_input(
+    ptr: *mut RealtimeStemEngine,
+    interleaved: *const f32,
+    frames: i32,
+) -> i32 {
+    let Some(eng) = ptr.as_ref() else { return 0; };
+    if interleaved.is_null() || frames <= 0 {
+        return 0;
+    }
+    let data = slice::from_raw_parts(interleaved, (frames as usize) * 2);
+    eng.push_input_interleaved(data) as i32
+}
+
+/// Pull mixed & clock-drift-compensated stereo float32 frames on Render thread (zero heap allocations).
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_pull_output(
+    ptr: *mut RealtimeStemEngine,
+    out_interleaved: *mut f32,
+    frames: i32,
+) -> i32 {
+    let Some(eng) = ptr.as_ref() else { return 0; };
+    if out_interleaved.is_null() || frames <= 0 {
+        return 0;
+    }
+    let data = slice::from_raw_parts_mut(out_interleaved, (frames as usize) * 2);
+    eng.pull_output_interleaved(data) as i32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_set_stem_params(
+    ptr: *mut RealtimeStemEngine,
+    idx: i32,
+    muted: i32,
+    solo: i32,
+    kill: i32,
+    gain_db: f32,
+    pan: f32,
+) {
+    if let Some(eng) = ptr.as_ref() {
+        if idx >= 0 {
+            eng.set_stem_params(
+                idx as usize,
+                StemChannelConfig {
+                    muted: muted != 0,
+                    solo: solo != 0,
+                    kill: kill != 0,
+                    gain_db,
+                    pan,
+                },
+            );
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_set_master_gain_db(
+    ptr: *mut RealtimeStemEngine,
+    gain_db: f32,
+) {
+    if let Some(eng) = ptr.as_ref() {
+        eng.set_master_gain_db(gain_db);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_set_residual_mode(
+    ptr: *mut RealtimeStemEngine,
+    mode: i32,
+) {
+    if let Some(eng) = ptr.as_ref() {
+        eng.set_residual_mode(ResidualBlendMode::from_i32(mode));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_reset_all(ptr: *mut RealtimeStemEngine) {
+    if let Some(eng) = ptr.as_ref() {
+        eng.reset_all_stems();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn live_engine_get_telemetry(
+    ptr: *mut RealtimeStemEngine,
+    out_telemetry: *mut LiveEngineTelemetry,
+) -> i32 {
+    let (Some(eng), Some(dst)) = (ptr.as_ref(), out_telemetry.as_mut()) else {
+        return 0;
+    };
+    *dst = eng.telemetry();
     1
 }

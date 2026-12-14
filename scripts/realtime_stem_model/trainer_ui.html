@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VexalDSP — Causal Stem Trainer Studio (&lt; 100ms)</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel2: #172033;
+      --border: #24304a;
+      --text: #e5edf8;
+      --muted: #8a9bb8;
+      --cyan: #06b6d4;
+      --violet: #8b5cf6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 16px 20px 28px;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    /* Top Header & Live Telemetry Bar */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 16px;
+      background: linear-gradient(135deg, #111827 0%, #151e34 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--violet), var(--cyan));
+      display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff;
+      box-shadow: 0 0 18px rgba(139, 92, 246, 0.35);
+    }
+    .brand h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
+    .brand p { font-size: 11.5px; color: var(--muted); }
+
+    .gpu-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .lcd {
+      background: #070b12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .lcd .k { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.7px; }
+    .lcd .v { font-weight: 700; color: var(--cyan); }
+    .lcd.hot .v { color: var(--rose); }
+    .lcd.ok .v { color: var(--emerald); }
+    .lcd.amber .v { color: var(--amber); }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      background: var(--panel); color: var(--muted);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 16px; font-weight: 600; cursor: pointer; transition: 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); border-color: #3b4f78; }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(139,92,246,0.22), rgba(6,182,212,0.18));
+      color: #fff; border-color: var(--violet);
+    }
+
+    /* Grid Layout */
+    .grid-2 { display: grid; grid-template-columns: 440px 1fr; gap: 14px; align-items: start; }
+    @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 16px;
+      margin-bottom: 14px;
+    }
+    .card-title {
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;
+      color: var(--cyan); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* Controls */
+    .form-row { margin-bottom: 11px; }
+    .form-row label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    .input, select {
+      width: 100%; background: #0a0f1c; color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px;
+      font-family: var(--mono); font-size: 12px; outline: none;
+    }
+    .input:focus, select:focus { border-color: var(--cyan); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .inline-browse { display: flex; gap: 6px; }
+    .inline-browse .input { flex: 1; }
+
+    /* Quick Preset Pills */
+    .pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .pill {
+      background: #131d32; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 6px; padding: 3px 8px; font-size: 11px; font-family: var(--mono);
+      cursor: pointer; transition: 0.12s;
+    }
+    .pill:hover, .pill.active { background: rgba(6,182,212,0.18); border-color: var(--cyan); color: #fff; }
+
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; cursor: pointer; font-size: 12px; }
+    .check-row input { accent-color: var(--cyan); width: 15px; height: 15px; }
+
+    /* Buttons */
+    .btn-row { display: flex; gap: 8px; margin-top: 14px; }
+    .btn {
+      border: 1px solid var(--border); border-radius: 8px; padding: 9px 14px;
+      font-weight: 700; font-size: 12.5px; cursor: pointer; transition: 0.15s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--violet), #6366f1); color: #fff; border-color: #7c3aed; flex: 1;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
+    .btn-amber { background: rgba(245,158,11,0.16); color: var(--amber); border-color: var(--amber); flex: 1; }
+    .btn-amber:hover:not(:disabled) { background: rgba(245,158,11,0.28); }
+    .btn-rose { background: rgba(244,63,94,0.15); color: var(--rose); border-color: var(--rose); }
+    .btn-cyan { background: rgba(6,182,212,0.16); color: var(--cyan); border-color: var(--cyan); }
+    .btn-sm { padding: 5px 10px; font-size: 11px; }
+
+    /* Big Countdown Timers */
+    .timers-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; margin-bottom: 14px; }
+    @media (max-width: 1180px) { .timers-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 820px) { .timers-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat-box {
+      background: #0a101d; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; transition: border-color 0.25s, box-shadow 0.25s;
+    }
+    .stat-box.cooldown-active {
+      border-color: var(--cyan);
+      box-shadow: 0 0 14px rgba(6, 182, 212, 0.28);
+      background: linear-gradient(160deg, #091826 0%, #0a101d 100%);
+    }
+    .stat-box .lbl { font-size: 9.8px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+    .stat-box .big { font-family: var(--mono); font-size: 19px; font-weight: 800; margin-top: 3px; color: #fff; }
+    .stat-box .sub { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+    .bar-track { height: 6px; background: #1a243b; border-radius: 99px; overflow: hidden; margin-top: 7px; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--violet), var(--cyan)); width: 0%; transition: width 0.4s; }
+    .bar-fill.amber { background: linear-gradient(90deg, var(--amber), #fbbf24); }
+    .bar-fill.cyan { background: linear-gradient(90deg, #0284c7, var(--cyan)); }
+    .bar-fill.emerald { background: linear-gradient(90deg, #059669, var(--emerald)); }
+
+    /* Chart & Console */
+    canvas#lossChart {
+      width: 100%; height: 220px; background: #070b12;
+      border: 1px solid var(--border); border-radius: 8px; display: block;
+    }
+    .console {
+      background: #060910; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; height: 250px; overflow-y: auto;
+      font-family: var(--mono); font-size: 11.3px; color: #cbd5e1; white-space: pre-wrap;
+    }
+    .status-pill {
+      padding: 3px 9px; border-radius: 99px; font-size: 10.5px; font-family: var(--mono); font-weight: 700;
+    }
+    .st-idle { background: #1e293b; color: #94a3b8; }
+    .st-run { background: rgba(16,185,129,0.2); color: var(--emerald); border: 1px solid var(--emerald); }
+    .st-cool { background: rgba(245,158,11,0.2); color: var(--amber); border: 1px solid var(--amber); }
+
+    table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
+    .hidden { display: none; }
+    .toast {
+      position: fixed; bottom: 18px; right: 20px; background: #1e293b; color: #fff;
+      border: 1px solid var(--cyan); border-radius: 8px; padding: 10px 14px;
+      font-size: 12px; box-shadow: 0 8px 25px rgba(0,0,0,0.45); display: none; z-index: 99;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- HEADER -->
+  <div class="header">
+    <div class="brand">
+      <div class="brand-badge">VX</div>
+      <div>
+        <h1>VexalDSP — Causal Stem Trainer Studio (&lt; 100ms)</h1>
+        <p>Hẹn giờ thời lượng train • Tự động lưu Checkpoint theo phút • An toàn nhiệt độ Laptop • Export thẳng vào VexalDSP</p>
+      </div>
+    </div>
+    <div class="gpu-strip">
+      <div class="lcd" id="lcdGpu"><span class="k">GPU</span><span class="v" id="gpuName">Đang dò...</span></div>
+      <div class="lcd ok" id="lcdTemp"><span class="k">Nhiệt độ</span><span class="v" id="gpuTemp">--°C</span></div>
+      <div class="lcd"><span class="k">VRAM</span><span class="v" id="gpuVram">-- / -- GB</span></div>
+      <div class="lcd amber"><span class="k">Tải / Điện</span><span class="v" id="gpuUtil">--% • --W</span></div>
+      <div class="lcd ok"><span class="k">Dataset sẵn sàng</span><span class="v" id="dsSummary">-- bài</span></div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('train', this)">1. Huấn luyện &amp; Hẹn giờ Checkpoint</button>
+    <button class="tab-btn" onclick="switchTab('distill', this)">2. Tách Data 40GB (HTDemucs Teacher)</button>
+    <button class="tab-btn" onclick="switchTab('ckpts', this)">3. Checkpoints &amp; Export ONNX VexalDSP</button>
+  </div>
+
+  <!-- TAB 1: TRAINING -->
+  <div id="tab-train" class="grid-2">
+    <!-- Left Config Panel -->
+    <div>
+      <div class="card">
+        <div class="card-title">
+          <span>Hẹn giờ chạy &amp; Tự lưu Checkpoint</span>
+          <span id="trainBadge" class="status-pill st-idle">IDLE</span>
+        </div>
+
+        <div class="form-row">
+          <label>⏱ Thời gian chạy tối đa (phút) — nhập 0 = không giới hạn</label>
+          <input id="maxMinutes" type="number" class="input" value="120" min="0" step="5" />
+          <div class="pills">
+            <button class="pill" onclick="setVal('maxMinutes', 15)">15 phút (Test)</button>
+            <button class="pill" onclick="setVal('maxMinutes', 60)">1 giờ</button>
+            <button class="pill" onclick="setVal('maxMinutes', 120)">2 giờ</button>
+            <button class="pill" onclick="setVal('maxMinutes', 240)">4 giờ</button>
+            <button class="pill" onclick="setVal('maxMinutes', 360)">6 giờ (Qua đêm)</button>
+            <button class="pill" onclick="setVal('maxMinutes', 480)">8 giờ</button>
+            <button class="pill" onclick="setVal('maxMinutes', 0)">Vô hạn</button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>💾 Chu kỳ tự động lưu Checkpoint (cứ mỗi N phút tự lưu an toàn)</label>
+          <input id="saveEveryMinutes" type="number" class="input" value="15" min="1" step="1" />
+          <div class="pills">
+            <button class="pill" onclick="setVal('saveEveryMinutes', 2)">2 phút (Test)</button>
+            <button class="pill" onclick="setVal('saveEveryMinutes', 10)">10 phút</button>
+            <button class="pill" onclick="setVal('saveEveryMinutes', 15)">15 phút</button>
+            <button class="pill" onclick="setVal('saveEveryMinutes', 30)">30 phút</button>
+            <button class="pill" onclick="setVal('saveEveryMinutes', 60)">60 phút</button>
+          </div>
+          <label class="check-row"><input id="keepSnapshots" type="checkbox" checked /> Lưu thêm file snapshot riêng mỗi lần tự lưu (không ghi đè lịch sử)</label>
+          <label class="check-row"><input id="autoExport" type="checkbox" checked /> Tự động Export ONNX FP16/INT8 &amp; đồng bộ vào VexalDSP khi hết giờ</label>
+        </div>
+
+        <div class="form-row" style="padding-top: 8px; border-top: 1px solid var(--border);">
+          <label>❄️ Nghỉ làm mát máy định kỳ (Cooldown — áp dụng cho cả Tách &amp; Train)</label>
+          <div class="row-2">
+            <div><label>Cứ chạy mỗi (phút, 0=tắt)</label><input id="cooldownEveryMin" type="number" class="input" value="45" min="0" step="5" /></div>
+            <div><label>Nghỉ làm mát (phút)</label><input id="cooldownDurMin" type="number" class="input" value="5" min="1" step="1" /></div>
+          </div>
+          <div class="pills">
+            <button class="pill" onclick="setCooldown(0, 5)">Tắt</button>
+            <button class="pill" onclick="setCooldown(30, 3)">30p nghỉ 3p</button>
+            <button class="pill" onclick="setCooldown(45, 5)">45p nghỉ 5p</button>
+            <button class="pill" onclick="setCooldown(60, 10)">60p nghỉ 10p</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Cấu hình Model &amp; Dữ liệu</span></div>
+
+        <div class="form-row">
+          <label>Kiến trúc Causal Band-SCNet</label>
+          <select id="modelPreset">
+            <option value="high_2.6m" selected>High Purity 2.6M (Stage 2 Hybrid MDX-HQ3 + Ultra-Low ~2ms DirectML)</option>
+            <option value="standard_1.9m">Standard 1.88M (Siêu nhanh ~1.5ms DirectML • 4.1 GB VRAM)</option>
+          </select>
+        </div>
+
+        <label class="chk" style="margin-bottom:8px;">
+          <input id="hybridMultitask" type="checkbox" checked />
+          <span>⚡ Hybrid Multi-Task (50% Full 4-Stem + 50% Instrumental 3-Stem cho Stage 2 sau MDX-HQ3)</span>
+        </label>
+
+        <div class="form-row">
+          <label>Chạy tiếp từ Checkpoint (Resume)</label>
+          <select id="resumeSelect">
+            <option value="">-- Train mới từ đầu --</option>
+          </select>
+        </div>
+
+        <div class="row-3 form-row">
+          <div><label>Epochs tối đa</label><input id="epochs" type="number" class="input" value="150" /></div>
+          <div><label>Steps / Epoch</label><input id="stepsPerEpoch" type="number" class="input" value="300" /></div>
+          <div><label>Segment (giây)</label><input id="segmentSec" type="number" class="input" value="4.0" step="0.5" /></div>
+        </div>
+
+        <div class="row-3 form-row">
+          <div><label>Batch Size</label><input id="batchSize" type="number" class="input" value="4" /></div>
+          <div><label>Grad Accum</label><input id="gradAccum" type="number" class="input" value="4" /></div>
+          <div><label>Learning Rate</label><input id="lr" type="text" class="input" value="5e-4" /></div>
+        </div>
+
+        <div class="row-2 form-row">
+          <div><label>Giới hạn nhiệt GPU (°C)</label><input id="maxGpuTemp" type="number" class="input" value="84" /></div>
+          <div><label>CPU Workers</label><input id="workers" type="number" class="input" value="4" /></div>
+        </div>
+
+        <div class="form-row">
+          <label>🎵 Thư mục nhạc riêng của bạn (WAV / FLAC / MP3 — 40 GB hỗn hợp)</label>
+          <div class="inline-browse">
+            <input id="rawMusicDir" class="input" placeholder="Bấm Chọn... để trỏ tới thư mục nhạc 40 GB của bạn" onchange="scanRawMusic()" />
+            <button class="btn btn-cyan btn-sm" onclick="browseRawMusic()">Chọn...</button>
+          </div>
+          <div id="rawMusicBadge" style="font-family: var(--mono); font-size: 11px; color: var(--cyan); margin-top: 4px;">
+            Chưa chọn thư mục nhạc riêng (hiện dùng 100 bài MUSDB18-HQ sẵn có).
+          </div>
+          <label class="check-row"><input id="autoDistillFirst" type="checkbox" checked /> Tự động dùng Teacher HTDemucs tách thư mục nhạc trên ra FLAC rồi Train chung với MUSDB18-HQ</label>
+        </div>
+
+        <div class="form-row">
+          <label>Thư mục MUSDB18-HQ</label>
+          <div class="inline-browse">
+            <input id="musdbRoot" class="input" value="C:\Datasets\musdb18hq" />
+            <button class="btn btn-cyan btn-sm" onclick="browseInto('musdbRoot')">Chọn...</button>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Thư mục Distill Stems (nơi lưu 4 stems FLAC sau khi tách)</label>
+          <div class="inline-browse">
+            <input id="distillRoot" class="input" value="C:\Datasets\distill_stems" />
+            <button class="btn btn-cyan btn-sm" onclick="browseInto('distillRoot')">Chọn...</button>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Thư mục lưu Checkpoint</label>
+          <div class="inline-browse">
+            <input id="ckptDir" class="input" value="C:\Datasets\checkpoints_causal" />
+            <button class="btn btn-cyan btn-sm" onclick="browseInto('ckptDir')">Chọn...</button>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnStartTrain" class="btn btn-primary" onclick="startTrain()">▶ BẮT ĐẦU TRAIN</button>
+          <button id="btnStopTrain" class="btn btn-amber" onclick="stopTrain(false)" disabled>💾 DỪNG &amp; LƯU NGAY</button>
+          <button id="btnKillTrain" class="btn btn-rose btn-sm" onclick="stopTrain(true)" disabled title="Dừng cưỡng bức">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Monitoring Panel -->
+    <div>
+      <div class="timers-grid">
+        <div class="stat-box">
+          <div class="lbl">Thời gian còn lại</div>
+          <div class="big" id="remClock">--:--:--</div>
+          <div class="sub" id="elapsedSub">Đã chạy: 00:00:00</div>
+          <div class="bar-track"><div class="bar-fill" id="timeBar"></div></div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Tự lưu Checkpoint kế tiếp</div>
+          <div class="big" style="color: var(--amber)" id="nextSaveClock">--:--</div>
+          <div class="sub" id="lastSaveSub">Chưa lưu</div>
+          <div class="bar-track"><div class="bar-fill amber" id="saveBar"></div></div>
+        </div>
+        <div class="stat-box" id="cooldownBox">
+          <div class="lbl" id="cooldownLbl">❄️ Nghỉ làm mát (Cooldown)</div>
+          <div class="big" style="color: var(--cyan)" id="cooldownClock">--:--</div>
+          <div class="sub" id="cooldownSub">Chưa chạy • Đã nghỉ 0 lần</div>
+          <div class="bar-track"><div class="bar-fill cyan" id="cooldownBar"></div></div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Tiến độ Epoch / Step</div>
+          <div class="big" id="epText">0 / 0</div>
+          <div class="sub" id="stepSub">Step: 0 • Global: 0</div>
+          <div class="bar-track"><div class="bar-fill emerald" id="epBar"></div></div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Train / Best Val Loss</div>
+          <div class="big" style="color: var(--emerald)" id="lossText">--</div>
+          <div class="sub" id="bestValSub">Best Val: -- • LR: --</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Đồ thị Hội tụ (Train Loss = Tím • Val Loss = Xanh Ngọc)</span>
+          <span id="chartNote" style="color: var(--muted); font-family: var(--mono); font-size: 11px;">Chờ dữ liệu epoch...</span>
+        </div>
+        <canvas id="lossChart" width="840" height="220"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Nhật ký Training trực tiếp</span>
+          <label class="check-row" style="margin:0; font-size: 11px; color: var(--muted);"><input id="autoScroll" type="checkbox" checked /> Tự cuộn</label>
+        </div>
+        <div id="trainLog" class="console">Sẵn sàng. Chọn thời gian chạy tối đa, chu kỳ tự lưu checkpoint và bấm BẮT ĐẦU TRAIN.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: DISTILL 40GB -->
+  <div id="tab-distill" class="hidden">
+    <div class="card">
+      <div class="card-title">
+        <span>Tạo bộ Data Distillation từ kho 40 GB nhạc (WAV / FLAC / MP3) bằng Teacher HTDemucs v4</span>
+        <span id="distillBadge" class="status-pill st-idle">IDLE</span>
+      </div>
+      <div class="form-row">
+        <label>Thư mục chứa 40 GB nhạc hỗn hợp (quét tự động mọi thư mục con, lọc bỏ file lỗi &amp; MP3 &lt; 192 kbps)</label>
+        <div class="inline-browse">
+          <input id="distillSrcDir" class="input" placeholder="Ví dụ: D:\Music_40GB" />
+          <button class="btn btn-cyan btn-sm" onclick="browseInto('distillSrcDir')">Chọn thư mục...</button>
+        </div>
+      </div>
+      <div class="row-3 form-row">
+        <div><label>Thư mục xuất 4 stems FLAC</label><input id="distillOutDir" class="input" value="C:\Datasets\distill_stems" /></div>
+        <div><label>Số bài tối đa lấy (khuyên 1200)</label><input id="distillMaxTracks" type="number" class="input" value="1200" /></div>
+        <div><label>Hẹn giờ tối đa (phút, 0=không giới hạn)</label><input id="distillMaxMin" type="number" class="input" value="120" /></div>
+      </div>
+      <div class="btn-row" style="max-width: 480px;">
+        <button id="btnStartDistill" class="btn btn-primary" onclick="startDistill()">▶ BẮT ĐẦU TÁCH TEACHER HTDEMUCS</button>
+        <button id="btnStopDistill" class="btn btn-amber" onclick="stopDistill()" disabled>⏹ DỪNG SAU BÀI HIỆN TẠI</button>
+      </div>
+      <div style="margin-top: 14px;">
+        <div id="distillSummary" style="font-family: var(--mono); color: var(--cyan); margin-bottom: 8px;">Sẵn sàng tách Teacher HTDemucs v4 (hỗ trợ chạy tiếp resumable).</div>
+        <div id="distillLog" class="console">Chưa có phiên tách nào.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: CHECKPOINTS & EXPORT -->
+  <div id="tab-ckpts" class="hidden">
+    <div class="card">
+      <div class="card-title">
+        <span>Danh sách Checkpoint đã lưu &amp; Đồng bộ 1 chạm sang VexalDSP</span>
+        <button class="btn btn-cyan btn-sm" onclick="pollState()">↻ Làm mới</button>
+      </div>
+      <table>
+        <thead><tr><th>Tên file Checkpoint</th><th>Dung lượng</th><th>Cập nhật lúc</th><th>Thao tác</th></tr></thead>
+        <tbody id="ckptTableBody"><tr><td colspan="4" style="color: var(--muted)">Đang tải...</td></tr></tbody>
+      </table>
+      <div style="margin-top: 14px;">
+        <div class="card-title"><span>Nhật ký Export ONNX</span></div>
+        <div id="exportLog" class="console" style="height: 160px;">Bấm "Export ONNX → VexalDSP" ở bất kỳ checkpoint nào để cập nhật model Live &lt; 60ms ngay lập tức.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  let resumePopulated = false;
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => el.style.display = 'none', 3800);
+  }
+
+  function setVal(id, v) { document.getElementById(id).value = v; }
+  function setCooldown(every, dur) {
+    document.getElementById('cooldownEveryMin').value = every;
+    document.getElementById('cooldownDurMin').value = dur;
+  }
+
+  function switchTab(name, btn) {
+    ['train', 'distill', 'ckpts'].forEach(t => {
+      document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+    });
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  function fmtHMS(sec) {
+    if (sec === null || sec === undefined || sec < 0) return '∞';
+    sec = Math.max(0, Math.floor(sec));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return [h, m, s].map(x => String(x).padStart(2, '0')).join(':');
+  }
+
+  function fmtMS(sec) {
+    if (sec === null || sec === undefined || sec < 0) return '--:--';
+    sec = Math.max(0, Math.floor(sec));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  async function browseInto(inputId) {
+    const res = await fetch('/api/browse-folder');
+    const data = await res.json();
+    if (data.path) {
+      document.getElementById(inputId).value = data.path;
+      pollState();
+    }
+  }
+
+  async function browseRawMusic() {
+    const res = await fetch('/api/browse-folder');
+    const data = await res.json();
+    if (data.path) {
+      document.getElementById('rawMusicDir').value = data.path;
+      document.getElementById('distillSrcDir').value = data.path;
+      await scanRawMusic();
+    }
+  }
+
+  async function scanRawMusic() {
+    const folder = document.getElementById('rawMusicDir').value.trim();
+    const badge = document.getElementById('rawMusicBadge');
+    if (!folder) {
+      badge.textContent = 'Chưa chọn thư mục nhạc riêng (hiện dùng 100 bài MUSDB18-HQ sẵn có).';
+      return;
+    }
+    badge.textContent = 'Đang quét thư mục nhạc...';
+    const r = await fetch('/api/scan-music?folder=' + encodeURIComponent(folder));
+    const d = await r.json();
+    if (d.ok && d.count > 0) {
+      badge.textContent = `✓ Phát hiện ${d.count} bài (${d.lossless} WAV/FLAC + ${d.lossy} MP3/M4A • ${d.size_gb} GB)`;
+    } else {
+      badge.textContent = '⚠ Không tìm thấy file nhạc (.wav/.flac/.mp3) hợp lệ trong thư mục này.';
+    }
+  }
+
+  async function startTrain() {
+    const payload = {
+      raw_music_dir: document.getElementById('rawMusicDir').value.trim(),
+      auto_distill_first: document.getElementById('autoDistillFirst').checked,
+      distill_max_tracks: parseInt(document.getElementById('distillMaxTracks').value) || 1200,
+      musdb_root: document.getElementById('musdbRoot').value.trim(),
+      distill_root: document.getElementById('distillRoot').value.trim(),
+      ckpt_dir: document.getElementById('ckptDir').value.trim(),
+      resume_file: document.getElementById('resumeSelect').value,
+      model_preset: document.getElementById('modelPreset').value,
+      max_minutes: parseFloat(document.getElementById('maxMinutes').value) || 0,
+      save_every_minutes: parseFloat(document.getElementById('saveEveryMinutes').value) || 0,
+      cooldown_every_minutes: parseFloat(document.getElementById('cooldownEveryMin').value) || 0,
+      cooldown_duration_minutes: parseFloat(document.getElementById('cooldownDurMin').value) || 5,
+      keep_snapshots: document.getElementById('keepSnapshots').checked,
+      auto_export: document.getElementById('autoExport').checked,
+      hybrid_multitask: document.getElementById('hybridMultitask').checked,
+      max_gpu_temp: parseInt(document.getElementById('maxGpuTemp').value) || 0,
+      epochs: parseInt(document.getElementById('epochs').value) || 150,
+      steps_per_epoch: parseInt(document.getElementById('stepsPerEpoch').value) || 300,
+      batch_size: parseInt(document.getElementById('batchSize').value) || 4,
+      grad_accum: parseInt(document.getElementById('gradAccum').value) || 4,
+      segment_sec: parseFloat(document.getElementById('segmentSec').value) || 4.0,
+      lr: parseFloat(document.getElementById('lr').value) || 5e-4,
+      workers: parseInt(document.getElementById('workers').value) || 4,
+    };
+    const r = await fetch('/api/train/start', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await r.json();
+    toast(d.ok ? 'Đã khởi chạy Training!' : ('Lỗi: ' + (d.error || d.message)));
+    pollState();
+  }
+
+  async function stopTrain(force) {
+    const r = await fetch('/api/train/stop?force=' + (force ? 'true' : 'false'), { method: 'POST' });
+    const d = await r.json();
+    toast(d.message || 'Đã gửi lệnh dừng.');
+    pollState();
+  }
+
+  async function startDistill() {
+    const payload = {
+      src_dir: document.getElementById('distillSrcDir').value.trim(),
+      out_dir: document.getElementById('distillOutDir').value.trim(),
+      max_tracks: parseInt(document.getElementById('distillMaxTracks').value) || 1200,
+      max_minutes: parseFloat(document.getElementById('distillMaxMin').value) || 0,
+      cooldown_every_minutes: parseFloat(document.getElementById('cooldownEveryMin').value) || 0,
+      cooldown_duration_minutes: parseFloat(document.getElementById('cooldownDurMin').value) || 5,
+    };
+    const r = await fetch('/api/distill/start', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const d = await r.json();
+    toast(d.ok ? 'Đang chạy Teacher HTDemucs!' : ('Lỗi: ' + (d.error || d.message)));
+    pollState();
+  }
+
+  async function stopDistill() {
+    const r = await fetch('/api/distill/stop', { method: 'POST' });
+    const d = await r.json();
+    toast(d.message);
+  }
+
+  async function exportCkpt(path) {
+    const r = await fetch('/api/export', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ ckpt_path: path, sync_vexaldsp: true }) });
+    const d = await r.json();
+    toast(d.ok ? 'Đang Export ONNX & đồng bộ sang VexalDSP...' : ('Lỗi: ' + d.error));
+    pollState();
+  }
+
+  function drawChart(history) {
+    const c = document.getElementById('lossChart');
+    const ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#070b12';
+    ctx.fillRect(0, 0, W, H);
+
+    if (!history || history.length === 0) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px Consolas, monospace';
+      ctx.fillText('Đồ thị sẽ tự vẽ sau khi hoàn thành Epoch đầu tiên...', 22, H / 2);
+      return;
+    }
+
+    const pad = { l: 48, r: 18, t: 16, b: 26 };
+    const vals = [];
+    history.forEach(h => { if (h.train != null) vals.push(h.train); if (h.val != null) vals.push(h.val); });
+    const minV = Math.max(0, Math.min(...vals) * 0.92);
+    const maxV = Math.max(...vals) * 1.05 + 1e-4;
+
+    // Grid lines
+    ctx.strokeStyle = '#182238'; ctx.lineWidth = 1;
+    ctx.fillStyle = '#64748b'; ctx.font = '10px Consolas, monospace';
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.t + ((H - pad.t - pad.b) * i) / 4;
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+      const v = maxV - ((maxV - minV) * i) / 4;
+      ctx.fillText(v.toFixed(2), 6, y + 3);
+    }
+
+    const plotLine = (key, color) => {
+      ctx.strokeStyle = color; ctx.lineWidth = 2.2; ctx.beginPath();
+      history.forEach((h, idx) => {
+        const x = pad.l + (history.length === 1 ? (W - pad.l - pad.r) / 2 : ((W - pad.l - pad.r) * idx) / (history.length - 1));
+        const y = pad.t + ((maxV - h[key]) / (maxV - minV)) * (H - pad.t - pad.b);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    plotLine('train', '#8b5cf6');
+    plotLine('val', '#10b981');
+    const last = history[history.length - 1];
+    document.getElementById('chartNote').textContent = `${history.length} epochs • Last Train=${last.train} | Val=${last.val}`;
+  }
+
+  async function pollState() {
+    try {
+      const qs = new URLSearchParams({
+        musdb_root: document.getElementById('musdbRoot').value,
+        distill_root: document.getElementById('distillRoot').value,
+        ckpt_dir: document.getElementById('ckptDir').value,
+      });
+      const r = await fetch('/api/state?' + qs);
+      const d = await r.json();
+
+      // GPU HUD
+      const g = d.gpu;
+      document.getElementById('gpuName').textContent = g.name.replace('NVIDIA GeForce ', '');
+      document.getElementById('gpuTemp').textContent = g.temp_c + '°C';
+      document.getElementById('lcdTemp').className = 'lcd ' + (g.temp_c >= 82 ? 'hot' : (g.temp_c >= 74 ? 'amber' : 'ok'));
+      document.getElementById('gpuVram').textContent = `${g.vram_used_gb} / ${g.vram_total_gb} GB`;
+      document.getElementById('gpuUtil').textContent = `${g.util_pct}% • ${g.power_w}W`;
+      document.getElementById('dsSummary').textContent = `MUSDB ${d.datasets.musdb_train} + Distill ${d.datasets.distill_tracks}`;
+
+      // Training State
+      const tr = d.train;
+      const st = tr.status;
+      document.getElementById('btnStartTrain').disabled = tr.running;
+      document.getElementById('btnStopTrain').disabled = !tr.running;
+      document.getElementById('btnKillTrain').disabled = !tr.running;
+
+      const badge = document.getElementById('trainBadge');
+      if (tr.running) {
+        const isCd = st && (st.state === 'cooldown' || st.state === 'cooling');
+        badge.textContent = (st && st.state === 'cooldown')
+          ? `❄️ COOLDOWN ${fmtMS(st.cooldown_rem_sec)}`
+          : (isCd ? 'COOLING GPU' : 'TRAINING');
+        badge.className = 'status-pill ' + (isCd ? 'st-cool' : 'st-run');
+      } else {
+        badge.textContent = (st && st.state) ? st.state.toUpperCase() : 'IDLE';
+        badge.className = 'status-pill st-idle';
+      }
+
+      if (st) {
+        document.getElementById('remClock').textContent = st.max_sec > 0 ? fmtHMS(st.remaining_sec) : 'VÔ HẠN';
+        document.getElementById('elapsedSub').textContent = `Đã chạy: ${fmtHMS(st.elapsed_sec)} / ${st.max_sec > 0 ? fmtHMS(st.max_sec) : '∞'}`;
+        document.getElementById('timeBar').style.width = st.max_sec > 0 ? Math.min(100, (st.elapsed_sec / st.max_sec) * 100) + '%' : '100%';
+
+        document.getElementById('nextSaveClock').textContent = st.save_every_sec > 0 ? fmtMS(st.next_save_sec) : 'Cuối Epoch';
+        document.getElementById('lastSaveSub').textContent = `Đã lưu ${st.saved_count} lần • ${st.last_save_label}`;
+        document.getElementById('saveBar').style.width = st.save_every_sec > 0 ? Math.min(100, ((st.save_every_sec - st.next_save_sec) / st.save_every_sec) * 100) + '%' : '0%';
+
+        // Cooldown Clock (handles both active rest countdown & countdown to next break)
+        const cdBox = document.getElementById('cooldownBox');
+        const cdLbl = document.getElementById('cooldownLbl');
+        const cdClk = document.getElementById('cooldownClock');
+        const cdSub = document.getElementById('cooldownSub');
+        const cdBar = document.getElementById('cooldownBar');
+        if (st.state === 'cooldown' && st.cooldown_rem_sec > 0) {
+          cdBox.classList.add('cooldown-active');
+          cdLbl.textContent = '❄️ ĐANG NGHỈ LÀM MÁT';
+          cdClk.textContent = fmtMS(st.cooldown_rem_sec);
+          cdSub.textContent = `Đang xả nhiệt GPU/VRM • Lần #${st.cooldown_count || 1}`;
+          const dur = st.cooldown_dur_sec || 300;
+          cdBar.style.width = Math.min(100, ((dur - st.cooldown_rem_sec) / Math.max(1, dur)) * 100) + '%';
+        } else if (st.cooldown_every_sec > 0) {
+          cdBox.classList.remove('cooldown-active');
+          cdLbl.textContent = '❄️ Cooldown kế tiếp';
+          cdClk.textContent = fmtMS(st.next_cooldown_sec);
+          cdSub.textContent = `Nghỉ ${Math.round((st.cooldown_dur_sec || 300) / 60)}p • Đã nghỉ ${st.cooldown_count || 0} lần`;
+          cdBar.style.width = Math.min(100, ((st.cooldown_every_sec - st.next_cooldown_sec) / Math.max(1, st.cooldown_every_sec)) * 100) + '%';
+        } else {
+          cdBox.classList.remove('cooldown-active');
+          cdLbl.textContent = '❄️ Nghỉ làm mát (Cooldown)';
+          cdClk.textContent = 'TẮT';
+          cdSub.textContent = 'Không bật nghỉ định kỳ';
+          cdBar.style.width = '0%';
+        }
+
+        document.getElementById('epText').textContent = `${st.epoch} / ${st.total_epochs}`;
+        document.getElementById('stepSub').textContent = `Step: ${st.step_in_epoch}/${st.steps_per_epoch} • Global: ${st.global_step}`;
+        document.getElementById('epBar').style.width = Math.min(100, (st.step_in_epoch / Math.max(1, st.steps_per_epoch)) * 100) + '%';
+
+        document.getElementById('lossText').textContent = st.train_loss !== null ? st.train_loss.toFixed(4) : '--';
+        document.getElementById('bestValSub').textContent = `Best Val: ${st.best_val !== null ? st.best_val.toFixed(4) : '--'} • LR: ${st.lr ? st.lr.toExponential(1) : '--'}`;
+        drawChart(st.history || []);
+      }
+
+      if (tr.logs && tr.logs.length > 0) {
+        const logEl = document.getElementById('trainLog');
+        logEl.textContent = tr.logs.join('\n');
+        if (document.getElementById('autoScroll').checked) logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      // Distill state
+      document.getElementById('btnStartDistill').disabled = d.distill.running;
+      document.getElementById('btnStopDistill').disabled = !d.distill.running;
+      document.getElementById('distillBadge').textContent = d.distill.running ? 'RUNNING' : 'IDLE';
+      document.getElementById('distillBadge').className = 'status-pill ' + (d.distill.running ? 'st-run' : 'st-idle');
+      if (d.distill.status) {
+        const ds = d.distill.status;
+        document.getElementById('distillSummary').textContent =
+          `Tiến độ: ${ds.index}/${ds.total} | Thành công: ${ds.done} | Bỏ qua: ${ds.skipped} | Lỗi: ${ds.failed} | Đang xử lý: ${ds.current_file || '-'}`;
+      }
+      if (d.distill.logs && d.distill.logs.length > 0) {
+        const dl = document.getElementById('distillLog');
+        dl.textContent = d.distill.logs.join('\n');
+        dl.scrollTop = dl.scrollHeight;
+      }
+
+      // Export logs
+      if (d.export.logs && d.export.logs.length > 0) {
+        const el = document.getElementById('exportLog');
+        el.textContent = d.export.logs.join('\n');
+        el.scrollTop = el.scrollHeight;
+      }
+
+      // Checkpoints table + Resume dropdown
+      const tbody = document.getElementById('ckptTableBody');
+      if (d.checkpoints.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted)">Chưa có file .pt nào.</td></tr>';
+      } else {
+        tbody.innerHTML = d.checkpoints.map(c => `
+          <tr>
+            <td>${c.name}</td>
+            <td>${c.size_mb} MB</td>
+            <td>${c.mtime}</td>
+            <td>
+              <button class="btn btn-cyan btn-sm" onclick="exportCkpt('${c.path.replace(/\\/g, '\\\\')}')">Export ONNX → VexalDSP</button>
+            </td>
+          </tr>`).join('');
+
+        if (!resumePopulated) {
+          const sel = document.getElementById('resumeSelect');
+          const cur = sel.value;
+          sel.innerHTML = '<option value="">-- Train mới từ đầu --</option>' +
+            d.checkpoints.map(c => `<option value="${c.path}">${c.name} (${c.mtime})</option>`).join('');
+          if (cur) sel.value = cur;
+          else {
+            const last = d.checkpoints.find(c => c.name.includes('_last.pt')) || d.checkpoints[0];
+            if (last) sel.value = last.path;
+          }
+          resumePopulated = true;
+        }
+      }
+    } catch (e) {}
+  }
+
+  pollState();
+  setInterval(pollState, 1500);
+</script>
+</body>
+</html>

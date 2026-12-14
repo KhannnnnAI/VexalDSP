@@ -1,0 +1,11 @@
+[package]
+name = "audiosr-live-stems"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+audiosr-dsp-core = { path = "../audiosr-dsp-core" }
+ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "api-24", "load-dynamic", "directml", "cuda"] }
+realfft = "3.4"
+num-complex = "0.4"
+rtrb = "0.3"

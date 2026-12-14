@@ -33,6 +33,32 @@
     </Content>
   </ItemGroup>
 
+  <ItemGroup Condition="Exists('..\..\native_core\vendor\onnxruntime\win-x64\onnxruntime.dll')">
+    <Content Include="..\..\native_core\vendor\onnxruntime\win-x64\*.dll">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('..\..\assets\models\live_stems\band_scnet_causal_fp16.onnx')">
+    <Content Include="..\..\assets\models\live_stems\band_scnet_causal_fp16.onnx">
+      <Link>assets\models\live_stems\band_scnet_causal_fp16.onnx</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\models\live_stems\band_scnet_causal_int8.onnx" Condition="Exists('..\..\assets\models\live_stems\band_scnet_causal_int8.onnx')">
+      <Link>assets\models\live_stems\band_scnet_causal_int8.onnx</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\models\live_stems\mdx_hq3_t32_fp16.onnx" Condition="Exists('..\..\assets\models\live_stems\mdx_hq3_t32_fp16.onnx')">
+      <Link>assets\models\live_stems\mdx_hq3_t32_fp16.onnx</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\models\live_stems\mdx_hq3_t32_int8.onnx" Condition="Exists('..\..\assets\models\live_stems\mdx_hq3_t32_int8.onnx')">
+      <Link>assets\models\live_stems\mdx_hq3_t32_int8.onnx</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
   <ItemGroup Condition="Exists('..\..\assets\ir\presets.json')">
     <Content Include="..\..\assets\ir\**\*">
       <Link>assets\ir\%(RecursiveDir)%(Filename)%(Extension)</Link>

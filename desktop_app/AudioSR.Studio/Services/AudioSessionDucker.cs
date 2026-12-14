@@ -91,6 +91,7 @@ public sealed class AudioSessionDucker : IDisposable
     private Timer? _watchTimer;
     private volatile bool _isDucking;
     private volatile float _currentDuckVolume = InitialDuckVolume;
+    private uint? _targetRootPid;
     private bool _disposed;
 
     public bool IsDucking => _isDucking;
@@ -107,15 +108,23 @@ public sealed class AudioSessionDucker : IDisposable
         AppDomain.CurrentDomain.ProcessExit += (_, _) => RestoreAll();
     }
 
-    public void StartDucking(float initialDuckVolume = InitialDuckVolume)
+    public void StartDucking(float initialDuckVolume = InitialDuckVolume, uint? targetRootPid = null)
     {
         lock (_lock)
         {
             _currentDuckVolume = Math.Clamp(initialDuckVolume, 0.00001f, 0.005f);
-            if (_isDucking)
+            bool targetChanged = _targetRootPid != targetRootPid;
+            _targetRootPid = targetRootPid;
+
+            if (_isDucking && !targetChanged)
             {
                 ApplyCurrentDuckVolumeToAllLocked();
                 return;
+            }
+            if (_isDucking && targetChanged)
+            {
+                RestoreAll();
+                _targetRootPid = targetRootPid;
             }
 
             _isDucking = true;
@@ -204,6 +213,7 @@ public sealed class AudioSessionDucker : IDisposable
             {
                 _saved.Clear();
                 _currentDuckVolume = InitialDuckVolume;
+                _targetRootPid = null;
                 DeleteRecoveryFileSafe();
             }
         }
@@ -227,6 +237,9 @@ public sealed class AudioSessionDucker : IDisposable
     {
         uint myPid = (uint)Environment.ProcessId;
         float target = _currentDuckVolume;
+        HashSet<uint>? targetTree = _targetRootPid.HasValue
+            ? AudioSourceSessionEnumerator.CollectProcessTreePids(_targetRootPid.Value)
+            : null;
 
         try
         {
@@ -244,6 +257,7 @@ public sealed class AudioSessionDucker : IDisposable
                             var s = mgr.Sessions[i];
                             uint pid = s.GetProcessID;
                             if (pid == myPid || pid == 0) continue;
+                            if (targetTree is not null && !targetTree.Contains(pid)) continue;
 
                             string key = BuildSessionKey(dev.ID, s);
                             float curVol = s.SimpleAudioVolume.Volume;

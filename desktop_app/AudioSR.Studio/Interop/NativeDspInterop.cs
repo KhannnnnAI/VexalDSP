@@ -93,6 +93,25 @@ public unsafe struct FfiStemMixerMeters
     public uint NumStems;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct FfiLiveEngineTelemetry
+{
+    public float InferMsLast;
+    public float InferMsAvg;
+    public float E2eLatencyMsEst;
+    public float OutputBufferFillMs;
+    public float DriftPpm;
+    public int ThrottleLevel; // 0=HighPurity, 1=EcoHighBandBypass, 2=EmergencyBypass
+    public int EpActive;      // 0=Passthrough, 1=DirectML, 2=CUDA, 3=CPU
+    public ulong InputOverruns;
+    public ulong OutputUnderruns;
+    public ulong ProcessedHops;
+    public FfiStemMixerMeters Meters;
+    public float MdxInferMs;
+    public float ScnetInferMs;
+    public int EngineMode; // 0=UltraLowCausal4Stem, 1=TwoStemHqFast, 2=FourStemHybridHq
+}
+
 /// <summary>
 /// Zero-overhead .NET 10 Native P/Invoke bridge to the unified Rust DSP Core (`audiosr_ffi.dll`).
 /// Gracefully detects DLL availability so managed fallbacks remain safe in design-time or missing-DLL scenarios.
@@ -298,6 +317,59 @@ public static unsafe partial class NativeDspInterop
         float* outInterleaved,
         int frames,
         FfiStemMixerMeters* outMeters);
+
+    // =========================================================================
+    // 7. REAL-TIME (< 100 ms) CAUSAL ONNX LIVE STEM ENGINE
+    // =========================================================================
+
+    [LibraryImport(LibName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint live_engine_create(
+        string? modelPathUtf8,
+        int epMode,
+        int dmlDeviceId,
+        int sampleRate,
+        int nFft,
+        int hopSize);
+
+    [LibraryImport(LibName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint live_hybrid_engine_create(
+        string? mdxModelPathUtf8,
+        string? scnetModelPathUtf8,
+        int hybridMode,
+        int epMode,
+        int dmlDeviceId,
+        int sampleRate);
+
+    [LibraryImport(LibName)]
+    public static partial void live_engine_destroy(nint ptr);
+
+    [LibraryImport(LibName)]
+    public static partial int live_engine_push_input(nint ptr, float* interleaved, int frames);
+
+    [LibraryImport(LibName)]
+    public static partial int live_engine_pull_output(nint ptr, float* outInterleaved, int frames);
+
+    [LibraryImport(LibName)]
+    public static partial void live_engine_set_stem_params(
+        nint ptr,
+        int idx,
+        int muted,
+        int solo,
+        int kill,
+        float gainDb,
+        float pan);
+
+    [LibraryImport(LibName)]
+    public static partial void live_engine_set_master_gain_db(nint ptr, float gainDb);
+
+    [LibraryImport(LibName)]
+    public static partial void live_engine_set_residual_mode(nint ptr, int mode);
+
+    [LibraryImport(LibName)]
+    public static partial void live_engine_reset_all(nint ptr);
+
+    [LibraryImport(LibName)]
+    public static partial int live_engine_get_telemetry(nint ptr, FfiLiveEngineTelemetry* outTelemetry);
 }
 
 public sealed class NativeEbuMeterHandle : SafeHandle
@@ -399,6 +471,53 @@ public sealed class NativeStemMixerHandle : SafeHandle
         if (handle != IntPtr.Zero)
         {
             NativeDspInterop.stem_mixer_destroy(handle);
+            handle = IntPtr.Zero;
+        }
+        return true;
+    }
+}
+
+public sealed class NativeLiveEngineHandle : SafeHandle
+{
+    public NativeLiveEngineHandle(
+        string? modelPath,
+        int epMode,
+        int dmlDeviceId,
+        int sampleRate,
+        int nFft = 2048,
+        int hopSize = 512) : base(IntPtr.Zero, ownsHandle: true)
+    {
+        if (NativeDspInterop.IsAvailable)
+            SetHandle(NativeDspInterop.live_engine_create(modelPath, epMode, dmlDeviceId, sampleRate, nFft, hopSize));
+    }
+
+    private NativeLiveEngineHandle(nint rawHandle) : base(IntPtr.Zero, ownsHandle: true)
+    {
+        SetHandle(rawHandle);
+    }
+
+    public static NativeLiveEngineHandle CreateHybrid(
+        string? mdxModelPath,
+        string? scnetModelPath,
+        int hybridMode,
+        int epMode,
+        int dmlDeviceId,
+        int sampleRate)
+    {
+        nint h = NativeDspInterop.IsAvailable
+            ? NativeDspInterop.live_hybrid_engine_create(
+                mdxModelPath, scnetModelPath, hybridMode, epMode, dmlDeviceId, sampleRate)
+            : IntPtr.Zero;
+        return new NativeLiveEngineHandle(h);
+    }
+
+    public override bool IsInvalid => handle == IntPtr.Zero;
+
+    protected override bool ReleaseHandle()
+    {
+        if (handle != IntPtr.Zero)
+        {
+            NativeDspInterop.live_engine_destroy(handle);
             handle = IntPtr.Zero;
         }
         return true;

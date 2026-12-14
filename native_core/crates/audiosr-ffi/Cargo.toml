@@ -9,3 +9,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 audiosr-dsp-core = { path = "../audiosr-dsp-core" }
+audiosr-live-stems = { path = "../audiosr-live-stems" }

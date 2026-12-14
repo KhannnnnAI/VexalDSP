@@ -43,6 +43,8 @@ desktop_app/**/obj/
 *.cache
 audiosr_ffi.dll
 audiosr_native*.pyd
+native_core/vendor/**/*.dll
+native_core/vendor/**/*.lib
 
 # --- Rendered Audio Outputs, Temp Stems & Local Test Media ---
 output/

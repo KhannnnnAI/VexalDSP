@@ -24,7 +24,7 @@ public sealed class SystemLoopbackService : IDisposable
     private readonly object _dspLock = new();
     private readonly ConcurrentQueue<(long DueTicks, AudioAnalysisFrame Frame)> _presentQueue = new();
     private WasapiLoopbackCapture? _capture;
-    private ProcessExcludeLoopbackCapture? _procExcludeCapture;
+    private PerProcessLoopbackCapture? _procExcludeCapture;
     private AudioDspAnalyzerCore? _core;
     private Timer? _silencePump;
     private Timer? _presentTimer;
@@ -47,6 +47,7 @@ public sealed class SystemLoopbackService : IDisposable
     private bool _disposed;
 
     public LiveStemStreamClient LiveStems { get; } = new();
+    public NativeLiveStemEngine NativeLiveStems { get; } = new();
     public bool IsCapturing { get; private set; }
     public bool IsSelfExcludedLoopback { get; private set; }
     public float RecentPreDuckRms => _recentRms;
@@ -62,6 +63,7 @@ public sealed class SystemLoopbackService : IDisposable
     public SystemLoopbackService()
     {
         LiveStems.MixedSliceReady += OnLiveStemMixedSliceReady;
+        NativeLiveStems.MixedSliceReady += OnLiveStemMixedSliceReady;
     }
 
     private void OnLiveStemMixedSliceReady(float[] interleaved, int frames, FfiStemMixerMeters _)
@@ -113,12 +115,13 @@ public sealed class SystemLoopbackService : IDisposable
     public void ApplyOutputRouting(AudioOutputRoutingConfig routing, bool forceReinit = false)
     {
         LiveStems.ApplyOutputRouting(routing, forceReinit);
+        NativeLiveStems.ApplyOutputRouting(routing, forceReinit);
     }
 
     public void HandleSystemDefaultDeviceChanged()
     {
         // Do not tear down loopback if LiveStems intentionally switched Windows default to a silent Virtual Sink!
-        if (!IsCapturing || LiveStems.IsUsingVirtualSink)
+        if (!IsCapturing || LiveStems.IsUsingVirtualSink || NativeLiveStems.IsUsingVirtualSink)
             return;
 
         // Refresh displayed device name and re-bind direct output if user is on "System Default"
@@ -172,7 +175,9 @@ public sealed class SystemLoopbackService : IDisposable
 
             var defaultEndpoint = WasapiLoopbackCapture.GetDefaultLoopbackCaptureDevice();
             CaptureDeviceId = defaultEndpoint?.ID;
-            int sr = defaultEndpoint?.AudioClient.MixFormat.SampleRate ?? 48000;
+            // Phase 3: Lock Per-Process Loopback capture directly to 44.1 kHz (via WASAPI AUTOCONVERTPCM)
+            // so MDX-HQ3 and Band-SCNet always receive exact 44.1 kHz bins with zero pitch shift or extra SRC.
+            int sr = 44100;
             _captureSampleRate = sr;
             string shortName = defaultEndpoint is not null
                 ? AudioDeviceEnumeratorService.ShortenDeviceName(defaultEndpoint.FriendlyName, 26)
@@ -201,56 +206,70 @@ public sealed class SystemLoopbackService : IDisposable
 
             double msPerPair = 1000.0 / sr;
 
-            // Prefer Windows 10/11 Process-Exclude Loopback (excludes AudioSR.Studio.exe -> 0% self-feedback for Direct Live Stems!)
-            if (ProcessExcludeLoopbackCapture.TryStart(
-                sr,
-                (samples, floatCount) =>
+            // Prefer Event-Driven Windows 10/11 Per-Process Loopback (excludes VexalDSP -> 0% self-feedback + <10ms capture!)
+            var procCap = new PerProcessLoopbackCapture(sr, targetPid: 0, includeMode: false);
+            procCap.RawPacketAvailable += (rawPtr, frames) =>
+            {
+                if (frames <= 0 || !IsCapturing) return;
+                if (NativeLiveStems.IsActive)
                 {
-                    if (floatCount <= 0 || !IsCapturing) return;
-                    long packetArrivalTicks = Stopwatch.GetTimestamp();
-                    Interlocked.Exchange(ref _lastAudioTicks, packetArrivalTicks);
+                    Interlocked.Exchange(ref _lastAudioTicks, Stopwatch.GetTimestamp());
+                    if (!NativeLiveStems.IsUsingDedicatedAppCapture)
+                        NativeLiveStems.PushInterleavedPointer(rawPtr, frames);
+                }
+            };
+            procCap.SamplesAvailable += (samples, floatCount) =>
+            {
+                if (floatCount <= 0 || !IsCapturing) return;
+                if (NativeLiveStems.IsActive)
+                    return; // Zero-alloc RawPacketAvailable already fed Rust directly
 
-                    if (LiveStems.IsActive)
-                    {
-                        for (int i = 0; i + 1 < floatCount; i += 2)
-                            LiveStems.PushLiveStereo(samples[i], samples[i + 1]);
-                        return;
-                    }
+                long packetArrivalTicks = Stopwatch.GetTimestamp();
+                Interlocked.Exchange(ref _lastAudioTicks, packetArrivalTicks);
 
-                    // Track pre-duck RMS smoothly so Live Stems calibrates exact loudness instantly!
-                    double sqSum = 0.0;
-                    int pairs = floatCount / 2;
+                if (LiveStems.IsActive)
+                {
                     for (int i = 0; i + 1 < floatCount; i += 2)
-                        sqSum += 0.5 * (samples[i] * samples[i] + samples[i + 1] * samples[i + 1]);
-                    if (pairs > 0)
-                    {
-                        float pktRms = (float)Math.Sqrt(sqSum / pairs);
-                        if (pktRms > 1e-4f)
-                            _recentRms = _recentRms < 1e-4f ? pktRms : (_recentRms * 0.85f + pktRms * 0.15f);
-                    }
+                        LiveStems.PushLiveStereo(samples[i], samples[i + 1]);
+                    return;
+                }
 
-                    lock (_dspLock)
+                // Track pre-duck RMS smoothly so Live Stems calibrates exact loudness instantly!
+                double sqSum = 0.0;
+                int pairs = floatCount / 2;
+                for (int i = 0; i + 1 < floatCount; i += 2)
+                    sqSum += 0.5 * (samples[i] * samples[i] + samples[i + 1] * samples[i + 1]);
+                if (pairs > 0)
+                {
+                    float pktRms = (float)Math.Sqrt(sqSum / pairs);
+                    if (pktRms > 1e-4f)
+                        _recentRms = _recentRms < 1e-4f ? pktRms : (_recentRms * 0.85f + pktRms * 0.15f);
+                }
+
+                lock (_dspLock)
+                {
+                    int pairIdx = 0;
+                    for (int i = 0; i + 1 < floatCount; i += 2)
                     {
-                        int pairIdx = 0;
-                        for (int i = 0; i + 1 < floatCount; i += 2)
-                        {
-                            PushSampleToCoreLocked(core, samples[i], samples[i + 1], packetArrivalTicks, pairIdx * msPerPair);
-                            pairIdx++;
-                        }
+                        PushSampleToCoreLocked(core, samples[i], samples[i + 1], packetArrivalTicks, pairIdx * msPerPair);
+                        pairIdx++;
                     }
-                },
-                out var procCap,
-                out _))
+                }
+            };
+
+            if (procCap.Start(out _))
             {
                 _procExcludeCapture = procCap;
                 IsSelfExcludedLoopback = true;
-                DeviceInfo = $"{shortName} ({sr / 1000.0:F1} kHz • Direct)";
+                string evTag = procCap.IsEventDriven ? "Event" : "Direct";
+                DeviceInfo = $"{shortName} ({sr / 1000.0:F1} kHz • {evTag})";
                 lock (_dspLock) _core = core;
                 IsCapturing = true;
                 _presentTimer = new Timer(DrainPresentationQueue, null, 8, 8);
                 _silencePump = new Timer(PumpSilenceIfIdle, null, 17, 17);
                 return;
             }
+            procCap.Dispose();
 
             // Fallback for older Windows 10 (< 20348): standard NAudio WasapiLoopbackCapture
             IsSelfExcludedLoopback = false;
@@ -442,6 +461,7 @@ public sealed class SystemLoopbackService : IDisposable
         {
             IsCapturing = false;
             try { LiveStems.Stop(); } catch { }
+            try { NativeLiveStems.Stop(); } catch { }
             try { _presentTimer?.Dispose(); } catch { }
             _presentTimer = null;
             try { _silencePump?.Dispose(); } catch { }

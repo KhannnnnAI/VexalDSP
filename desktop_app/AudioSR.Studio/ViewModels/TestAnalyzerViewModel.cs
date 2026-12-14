@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Threading;
@@ -24,12 +25,19 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
     // =========================================================================
     [ObservableProperty] private bool _isLiveStemsEnabled;
     [ObservableProperty] private bool _isLiveStemsConnecting;
-    [ObservableProperty] private int _liveStemModeIndex; // 0 = 4-Stem HTDemucs, 1 = 2-Stem MDX Fast
+    [ObservableProperty] private int _liveStemModeIndex; // 0=Native DirectML <100ms, 1=Native CPU INT8, 2=Native Passthrough, 3=Legacy 4-Stem HTDemucs, 4=Legacy 2-Stem MDX
     public IReadOnlyList<string> LiveStemModeOptions { get; } = new[]
     {
-        "4-STEM (HTDemucs GPU)",
-        "2-STEM FAST (MDX-HQ3)",
+        "4-STEM HYBRID HQ (~148ms • MDX-HQ3 + Band-SCNet)",
+        "2-STEM HQ FAST (~135ms • MDX-HQ3 Native FP16)",
+        "ULTRA-LOW (<60ms • Band-SCNet 2.6M DirectML)",
+        "ULTRA-LOW CPU (<65ms • Band-SCNet INT8)",
+        "LEGACY PYTHON GPU (~400ms • HTDemucs)",
     };
+
+    // Per-Process Audio Source Picker (System All vs Spotify / Chrome / Edge / VLC...)
+    public ObservableCollection<AudioSourceAppItem> LiveSourceApps { get; } = new() { AudioSourceSessionEnumerator.SystemAllItem };
+    [ObservableProperty] private AudioSourceAppItem? _selectedLiveSourceApp = AudioSourceSessionEnumerator.SystemAllItem;
 
     // Active (ON = true, Muted = false) + Solo toggles for the 4 Live Stem pads
     [ObservableProperty] private bool _isVocalsOn = true;
@@ -51,9 +59,10 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
     // Direct Same-Device Output (ON by default -> controls the user's current speakers/headphones directly!)
     [ObservableProperty] private bool _isDirectAudioOut = true;
     [ObservableProperty] private double _directOutputTrimDb;
-    [ObservableProperty] private string _liveStemTelemetryText = "DIRECT ON CURRENT DEVICE • RTX 4060 FP16";
+    [ObservableProperty] private string _liveStemTelemetryText = "HYBRID HQ READY • MDX-HQ3 + Band-SCNet 2.60M (DirectML FP16)";
 
-    public bool IsLive4StemMode => LiveStemModeIndex == 0;
+    public bool IsNativeLiveMode => LiveStemModeIndex <= 3;
+    public bool IsLive4StemMode => LiveStemModeIndex != 1;
     public string Stem1PadLabel => IsLive4StemMode ? "DRUMS" : "INST";
     public string DirectTrimLabel => $"{DirectOutputTrimDb:+0.0;-0.0;0.0} dB";
     public string LiveStemsToggleLabel => IsLiveStemsConnecting
@@ -104,6 +113,56 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
         Root = root;
         PushAnalyzerConfig();
         Root.Loopback.LiveStems.StatusUpdated += OnLiveStemStatusUpdated;
+        Root.Loopback.NativeLiveStems.TelemetryUpdated += OnNativeLiveTelemetryUpdated;
+        RefreshLiveSourceApps();
+    }
+
+    private void OnNativeLiveTelemetryUpdated(NativeLiveTelemetrySnapshot snap)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!string.IsNullOrWhiteSpace(snap.Error))
+            {
+                ErrorText = snap.Error;
+                LiveStemTelemetryText = "ERROR";
+                return;
+            }
+            if (!snap.IsActive) return;
+
+            string driftStr = $"{snap.DriftPpm:+0.0;-0.0;0.0}ppm";
+            string gpuPart = snap.EngineMode switch
+            {
+                2 => $"MDX {snap.MdxInferMs:F1}ms + SCNet {snap.ScnetInferMs:F1}ms ({snap.EpName})",
+                1 => $"MDX {snap.MdxInferMs:F1}ms ({snap.EpName})",
+                _ => $"{snap.InferMsAvg:F1}ms {snap.EpName}",
+            };
+            LiveStemTelemetryText =
+                $"~{snap.E2eLatencyMs:F0}ms E2E • {gpuPart} • {driftStr} • {snap.ThrottleTag} • {snap.IsolationTag}";
+
+            if (snap.StemPeaks.Length >= 4)
+            {
+                VocalsPeakLevel = Math.Clamp(snap.StemPeaks[0], 0.0, 1.0);
+                DrumsPeakLevel = Math.Clamp(snap.StemPeaks[1], 0.0, 1.0);
+                BassPeakLevel = Math.Clamp(snap.StemPeaks[2], 0.0, 1.0);
+                OtherPeakLevel = Math.Clamp(snap.StemPeaks[3], 0.0, 1.0);
+            }
+        }, DispatcherPriority.Background);
+    }
+
+    [RelayCommand]
+    private void RefreshLiveSourceApps()
+    {
+        uint prevPid = SelectedLiveSourceApp?.TargetRootPid ?? 0;
+        var items = AudioSourceSessionEnumerator.EnumerateActiveAudioApps();
+        LiveSourceApps.Clear();
+        AudioSourceAppItem? match = null;
+        foreach (var item in items)
+        {
+            LiveSourceApps.Add(item);
+            if (item.TargetRootPid == prevPid)
+                match = item;
+        }
+        SelectedLiveSourceApp = match ?? LiveSourceApps[0];
     }
 
     private void OnLiveStemStatusUpdated(LiveStemStatusSnapshot snap)
@@ -157,11 +216,12 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(DirectTrimLabel));
         Root.Loopback.LiveStems.SetOutputTrimDb(value);
+        Root.Loopback.NativeLiveStems.SetOutputTrimDb(value);
     }
 
     partial void OnIsDirectAudioOutChanged(bool value)
     {
-        if (IsLiveStemsEnabled)
+        if (IsLiveStemsEnabled && !IsNativeLiveMode)
         {
             Root.Loopback.LiveStems.SetDirectAudioEnabled(
                 value,
@@ -172,14 +232,27 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
 
     partial void OnLiveStemModeIndexChanged(int value)
     {
+        OnPropertyChanged(nameof(IsNativeLiveMode));
         OnPropertyChanged(nameof(IsLive4StemMode));
         OnPropertyChanged(nameof(Stem1PadLabel));
         if (IsLiveStemsEnabled)
         {
-            string modeKey = value == 1 ? "2stem_mdx" : "4stem_htdemucs";
-            _ = Root.Loopback.LiveStems.SwitchModeAsync(modeKey);
-            PushLiveStemChannelsToMixer();
+            if (IsNativeLiveMode)
+            {
+                _ = RestartNativeLiveStemsAsync();
+            }
+            else if (Root.Loopback.LiveStems.IsActive)
+            {
+                _ = Root.Loopback.LiveStems.SwitchModeAsync("4stem_htdemucs");
+                PushLiveStemChannelsToMixer();
+            }
         }
+    }
+
+    private async Task RestartNativeLiveStemsAsync()
+    {
+        StopLiveStemsInternal();
+        await ToggleLiveStemsAsync();
     }
 
     partial void OnIsVocalsOnChanged(bool value) => PushLiveStemChannelsToMixer();
@@ -198,6 +271,12 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
         ls.SetChannelState(1, muted: !IsDrumsOn, solo: IsDrumsSolo);
         ls.SetChannelState(2, muted: !IsBassOn, solo: IsBassSolo);
         ls.SetChannelState(3, muted: !IsOtherOn, solo: IsOtherSolo);
+
+        var nat = Root.Loopback.NativeLiveStems;
+        nat.SetChannelState(0, muted: !IsVocalsOn, solo: IsVocalsSolo);
+        nat.SetChannelState(1, muted: !IsDrumsOn, solo: IsDrumsSolo);
+        nat.SetChannelState(2, muted: !IsBassOn, solo: IsBassSolo);
+        nat.SetChannelState(3, muted: !IsOtherOn, solo: IsOtherSolo);
     }
 
     private void PushAnalyzerConfig()
@@ -266,17 +345,61 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
             return;
 
         IsLiveStemsConnecting = true;
-        LiveStemTelemetryText = "WARMING UP RTX 4060 GPU...";
         try
         {
+            if (IsNativeLiveMode)
+            {
+                (int hybridMode, int epMode, string modeBadge) = LiveStemModeIndex switch
+                {
+                    0 => (2, 0, "HYBRID HQ 4-STEM (~148ms)"),
+                    1 => (1, 0, "2-STEM HQ FAST (~135ms)"),
+                    2 => (0, 0, "ULTRA-LOW (<60ms)"),
+                    _ => (0, 3, "ULTRA-LOW CPU (<65ms)"),
+                };
+                LiveStemTelemetryText = $"INIT {modeBadge} (DirectML)...";
+                uint targetPid = SelectedLiveSourceApp?.IsSystemAll == false
+                    ? SelectedLiveSourceApp.TargetRootPid
+                    : 0u;
+
+                Root.Loopback.NativeLiveStems.SetOutputTrimDb(DirectOutputTrimDb);
+                PushLiveStemChannelsToMixer();
+
+                string? startErr = null;
+                bool ok = await Task.Run(() => Root.Loopback.NativeLiveStems.Start(
+                    Root.Loopback.CaptureSampleRate,
+                    targetPid,
+                    epMode,
+                    hybridMode,
+                    directAudioEnabled: IsDirectAudioOut,
+                    hasSelfExcludedLoopback: Root.Loopback.IsSelfExcludedLoopback,
+                    preDuckReferenceRms: Root.Loopback.RecentPreDuckRms,
+                    routingConfig: Root.Player.Routing,
+                    out startErr));
+
+                if (!ok)
+                {
+                    ErrorText = startErr ?? $"Không thể khởi chạy {modeBadge}.";
+                    LiveStemTelemetryText = "NATIVE INIT FAILED";
+                    return;
+                }
+
+                PushLiveStemChannelsToMixer();
+                IsLiveStemsEnabled = true;
+                string srcTag = targetPid > 0 ? $"APP PID {targetPid}" : "SYSTEM AUDIO";
+                SourceStatusText = $"{modeBadge} • {srcTag} → {Root.Loopback.NativeLiveStems.DirectDeviceName}";
+                Root.StatusBannerMessage = $"{modeBadge} ĐANG CHẠY ({srcTag}): 100% Rust Native + DirectML, không cần Python sidecar!";
+                return;
+            }
+
+            LiveStemTelemetryText = "WARMING UP PYTHON GPU SIDECAR...";
             if (!Root.IsEngineOnline && !await Root.WaitForEngineReadyAsync())
             {
-                ErrorText = "Python GPU Sidecar chưa sẵn sàng để chạy Live Stems.";
+                ErrorText = "Python GPU Sidecar chưa sẵn sàng để chạy Legacy Live Stems.";
                 LiveStemTelemetryText = "SIDECAR OFFLINE";
                 return;
             }
 
-            string modeKey = LiveStemModeIndex == 1 ? "2stem_mdx" : "4stem_htdemucs";
+            string modeKey = "4stem_htdemucs";
             Root.Loopback.LiveStems.SetOutputTrimDb(DirectOutputTrimDb);
             PushLiveStemChannelsToMixer();
 
@@ -336,6 +459,48 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void PresetKaraoke()
+    {
+        IsVocalsSolo = false;
+        IsDrumsSolo = false;
+        IsBassSolo = false;
+        IsOtherSolo = false;
+        IsVocalsOn = false;
+        IsDrumsOn = true;
+        IsBassOn = true;
+        IsOtherOn = true;
+        PushLiveStemChannelsToMixer();
+    }
+
+    [RelayCommand]
+    private void PresetDrumsBass()
+    {
+        IsVocalsOn = true;
+        IsDrumsOn = true;
+        IsBassOn = true;
+        IsOtherOn = true;
+        IsVocalsSolo = false;
+        IsDrumsSolo = true;
+        IsBassSolo = true;
+        IsOtherSolo = false;
+        PushLiveStemChannelsToMixer();
+    }
+
+    [RelayCommand]
+    private void PresetCleanVocal()
+    {
+        IsVocalsOn = true;
+        IsDrumsOn = true;
+        IsBassOn = true;
+        IsOtherOn = true;
+        IsVocalsSolo = true;
+        IsDrumsSolo = false;
+        IsBassSolo = false;
+        IsOtherSolo = false;
+        PushLiveStemChannelsToMixer();
+    }
+
+    [RelayCommand]
     private void ResetLiveStems()
     {
         IsVocalsOn = true;
@@ -347,6 +512,7 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
         IsBassSolo = false;
         IsOtherSolo = false;
         Root.Loopback.LiveStems.ResetAllUnmuted();
+        Root.Loopback.NativeLiveStems.ResetAllUnmuted();
     }
 
     private void StopLiveStemsInternal()
@@ -357,8 +523,9 @@ public sealed partial class TestAnalyzerViewModel : ObservableObject
         DrumsPeakLevel = 0;
         BassPeakLevel = 0;
         OtherPeakLevel = 0;
-        LiveStemTelemetryText = "DIRECT ON CURRENT DEVICE • RTX 4060 FP16";
+        LiveStemTelemetryText = "HYBRID HQ READY • MDX-HQ3 + Band-SCNet 2.60M (DirectML FP16)";
         Root.Loopback.LiveStems.Stop();
+        Root.Loopback.NativeLiveStems.Stop();
     }
 
     [RelayCommand] private void SetStripMode() => IsStripMode = true;

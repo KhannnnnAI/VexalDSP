@@ -1,0 +1,4 @@
+﻿onnxruntime_directml_nuget=1.24.4
+directml_nuget=1.15.4
+recommended_rust_ort_crate==2.0.0-rc.12
+arch=win-x64
