@@ -1,0 +1,585 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VexalDSP.Studio.ViewModels"
+             xmlns:models="using:VexalDSP.Studio.Models"
+             xmlns:ctrl="using:VexalDSP.Studio.Controls"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="VexalDSP.Studio.Views.ClubStageTestView"
+             x:DataType="vm:ClubStageTestViewModel">
+
+  <!-- TAB CLUB & STAGE: DEDICATED CLUB + FESTIVAL PA ACOUSTIC TEST SUITE, LOUDNESS-MATCHED A/B/C & BLIND TEST -->
+  <Grid RowDefinitions="Auto,*" RowSpacing="8" Margin="10,8,10,8">
+
+    <!-- ==================== ROW 0: SOURCE LOADER, LOUDNESS-MATCH LOCK, DROP LOOP & QC ACTIONS ==================== -->
+    <Border Grid.Row="0" Classes="studio-rack" Padding="10,6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+
+        <!-- Left: Independent Slot A / Slot C File Loaders + Peak Drop 16s Loop -->
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="hw-btn" Click="OnLoadOriginalAClick" Padding="9,5"
+                  ToolTip.Tip="Nạp bản gốc (Before / Original) vào Slot A">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="FolderOpen" FontSize="12" Foreground="{DynamicResource StudioPrimaryBrush}" />
+              <TextBlock Text="LOAD A (ORIG)" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="hw-btn" Click="OnLoadMasterCClick" Padding="9,5"
+                  ToolTip.Tip="Nạp bản đã xử lý AI / Mastered vào Slot C để so sánh A/B bù âm lượng">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="FolderOpen" FontSize="12" Foreground="{DynamicResource StudioGreenBrush}" />
+              <TextBlock Text="LOAD C (MASTER)" />
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Height="18" Background="{DynamicResource StudioBorderSubtleBrush}" Margin="2,0" />
+
+          <ToggleButton Classes="hw-toggle cyan"
+                        IsChecked="{Binding IsDropLoopActive}"
+                        Command="{Binding ToggleDropLoopCommand}"
+                        Padding="9,5"
+                        ToolTip.Tip="Tự động nhảy tới &amp; lặp liên tục 16 giây đoạn Drop mạnh nhất để chuyển loa Club/Stage liền mạch">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="ArrowRepeatAll" FontSize="12" />
+              <TextBlock Text="{Binding DropLoopLabel}" />
+            </StackPanel>
+          </ToggleButton>
+
+          <Button Classes="hw-btn"
+                  Command="{Binding SetLoopAtPlayheadCommand}"
+                  Padding="8,5"
+                  ToolTip.Tip="Đặt điểm bắt đầu lặp 16 giây ngay tại vị trí đang phát hiện tại">
+            <TextBlock Text="SET LOOP HERE" FontSize="10" />
+          </Button>
+        </StackPanel>
+
+        <!-- Center: Loudness-Matched A/B Lock (±0.1 LUFS) + Live Compensation Readout -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <ToggleButton Classes="hw-toggle"
+                        IsChecked="{Binding IsLoudnessMatchLocked}"
+                        Padding="10,5"
+                        ToolTip.Tip="Tự động hạ bù Gain bản to hơn để mọi phiên bản A / B / C có cùng độ lớn cảm nhận (loại bỏ hoàn toàn Loudness Bias!)">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="LockClosed" FontSize="12" />
+              <TextBlock Text="LOUDNESS MATCH" />
+            </StackPanel>
+          </ToggleButton>
+
+          <Border Classes="lcd-display" Padding="10,5" VerticalAlignment="Center">
+            <TextBlock Text="{Binding LoudnessMatchBadge}"
+                       Classes="mono-val"
+                       FontSize="10.5"
+                       Foreground="{DynamicResource StudioCyanBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       MaxWidth="360" />
+          </Border>
+        </StackPanel>
+
+        <!-- Right: Run Club/Stage QC Scan & Export qc_metadata.json -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="violet-cta"
+                  Command="{Binding RunQcScanCommand}"
+                  IsEnabled="{Binding !IsScanningQc}"
+                  Padding="11,5"
+                  ToolTip.Tip="Quét toàn diện chuẩn Club &amp; Stage: LUFS, True Peak 4x, Sub Phase, AI High-Freq Ratio và tự động tính bù Gain A/B">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="PulseSquare" FontSize="13" />
+              <TextBlock Text="SCAN CLUB/STAGE QC" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="hw-btn"
+                  Click="OnExportQcJsonClick"
+                  Padding="9,5"
+                  ToolTip.Tip="Xuất file chuẩn qc_metadata.json">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ic:SymbolIcon Symbol="ArrowDownload" FontSize="12" Foreground="{DynamicResource StudioAmberBrush}" />
+              <TextBlock Text="QC.JSON" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ==================== ROW 1: 2-COLUMN ACOUSTIC TEST CONSOLE (61% LEFT / 39% RIGHT) ==================== -->
+    <Grid Grid.Row="1" ColumnDefinitions="1.56*,1.0*" ColumnSpacing="9">
+
+      <!-- ==================== LEFT COLUMN: CLUB & STAGE SPEAKER MONITOR CONTROLLER ==================== -->
+      <Border Grid.Column="0" Classes="studio-rack" Padding="11,9">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="8">
+
+          <!-- 1. Active Environment Banner + Output Monitoring Controls -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Border Grid.Column="0" Classes="lcd-display" Padding="10,6">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding ActiveSpeakerTitle}"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource StudioTextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding ActiveSpeakerSubtitle}"
+                           Classes="mono-val"
+                           FontSize="10"
+                           Foreground="{DynamicResource StudioCyanBrush}"
+                           TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Border>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Stretch">
+              <!-- Headphones / Speakers output mode -->
+              <Border Classes="lcd-display" Padding="4" VerticalAlignment="Stretch">
+                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                  <Button Classes="seg-btn" Classes.active-cyan="{Binding IsHeadphoneMode}"
+                          Click="OnHeadphoneModeClick" Padding="8,5"
+                          ToolTip.Tip="Nghe bằng TAI NGHE: bật crossfeed head-shadow + ITD 240µs để âm trường ra trước mặt, giảm mệt tai">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <ic:SymbolIcon Symbol="Headphones" FontSize="12" />
+                      <TextBlock Text="HEADPHONES" FontSize="10" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="seg-btn" Classes.active-emerald="{Binding IsSpeakerMode}"
+                          Click="OnSpeakerModeClick" Padding="8,5"
+                          ToolTip.Tip="Nghe bằng LOA KIỂM ÂM: tắt crossfeed (phòng thật đã tự trộn 2 kênh)">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <ic:SymbolIcon Symbol="Speaker2" FontSize="12" />
+                      <TextBlock Text="SPEAKERS" FontSize="10" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Border>
+
+              <ToggleButton Classes="hw-toggle cyan"
+                            IsChecked="{Binding IsSafeHeadroom}"
+                            Padding="9,5"
+                            ToolTip.Tip="Hạ chung -4.5 dB cho cả RAW và mô phỏng (A/B vẫn công bằng) để EQ/Room không bao giờ chạm trần. Bộ Safety Limiter lookahead -0.5 dBFS luôn bật.">
+                <StackPanel Spacing="0">
+                  <TextBlock Text="SAFE HEADROOM" FontSize="10" FontWeight="Bold" />
+                  <TextBlock Text="-4.5 dB • GUARD -0.5 dBFS" FontSize="8.5" Foreground="{DynamicResource StudioTextMutedBrush}" />
+                </StackPanel>
+              </ToggleButton>
+            </StackPanel>
+          </Grid>
+
+          <!-- 2. Monitoring Environments: RAW BYPASS + STUDIO / STAGE / CLUB + CUSTOM IR -->
+          <Border Grid.Row="1" Classes="studio-well" Padding="8,7">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Ellipse Width="7" Height="7" Fill="{DynamicResource StudioGreenBrush}" />
+                  <Ellipse Width="7" Height="7" Fill="{DynamicResource StudioAmberBrush}" />
+                  <Ellipse Width="7" Height="7" Fill="{DynamicResource StudioCyanBrush}" />
+                  <TextBlock Text="MONITORING ENVIRONMENT" Classes="rack-header" Foreground="{DynamicResource StudioTextPrimaryBrush}" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="STUDIO • STAGE • CLUB" FontSize="9" Classes="mono-val" Foreground="{DynamicResource StudioTextDimBrush}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <Button Grid.Column="0"
+                        Classes="speaker-pad env-pad"
+                        Classes.selected-raw="{Binding IsStudioBypass}"
+                        Command="{Binding ActivateStudioBypassCommand}"
+                        Margin="2.5"
+                        MinWidth="104"
+                        ToolTip.Tip="Tắt toàn bộ mô phỏng (0% DSP) để đối chiếu với tín hiệu gốc (chuyển mạch 15ms)">
+                  <StackPanel Spacing="3" HorizontalAlignment="Center">
+                    <ic:SymbolIcon Symbol="Pulse" FontSize="15" Foreground="{DynamicResource StudioPrimaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="RAW" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" />
+                    <TextBlock Text="BYPASS 0% DSP" FontSize="8.8" Foreground="{DynamicResource StudioTextMutedBrush}" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Environments}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="3" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SpeakerPadItemViewModel">
+                      <Button Classes="speaker-pad env-pad"
+                              Classes.selected-studio="{Binding IsSelectedStudio}"
+                              Classes.selected-stage="{Binding IsSelectedStage}"
+                              Classes.selected-club="{Binding IsSelectedClub}"
+                              Command="{Binding SelectCommand}"
+                              Margin="2.5"
+                              ToolTip.Tip="{Binding Preset.Description}">
+                        <StackPanel Spacing="3">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                            <Panel VerticalAlignment="Center">
+                              <Ellipse Width="8" Height="8" Fill="{DynamicResource StudioGreenBrush}" IsVisible="{Binding IsStudio}" />
+                              <Ellipse Width="8" Height="8" Fill="{DynamicResource StudioAmberBrush}" IsVisible="{Binding IsStage}" />
+                              <Ellipse Width="8" Height="8" Fill="{DynamicResource StudioCyanBrush}" IsVisible="{Binding IsClub}" />
+                            </Panel>
+                            <TextBlock Grid.Column="1" Text="{Binding ShortName}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource StudioTextPrimaryBrush}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Rt60Badge}" FontSize="8.8" Classes="mono-val" Foreground="{DynamicResource StudioTextMutedBrush}" VerticalAlignment="Center" />
+                          </Grid>
+                          <TextBlock Text="{Binding Subtitle}" FontSize="9.5" Foreground="{DynamicResource StudioTextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Button Grid.Column="2"
+                        Classes="speaker-pad env-pad"
+                        Classes.selected-club="{Binding IsCustomIrActive}"
+                        Click="OnLoadCustomIrClick"
+                        Margin="2.5"
+                        MaxWidth="132"
+                        ToolTip.Tip="Nạp file Impulse Response (.WAV) đo thực tế (tự cắt lặng đầu &amp; chuẩn hóa năng lượng)">
+                  <StackPanel Spacing="3" HorizontalAlignment="Center">
+                    <ic:SymbolIcon Symbol="SoundWaveCircle" FontSize="15" Foreground="{DynamicResource StudioPrimaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding CustomIrButtonLabel}" FontSize="10.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
+                    <TextBlock Text="LOAD .WAV" FontSize="8.8" Foreground="{DynamicResource StudioTextMutedBrush}" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- 3. Acoustic Trims: Ambience, Distance/Air, Warmth/De-Harsh, Lookahead PA Limiter + Output GR -->
+          <Border Grid.Row="2" Classes="studio-well" Padding="9,6">
+            <Grid ColumnDefinitions="1.0*,1.1*,1.15*,1.25*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+
+              <StackPanel Grid.Column="0" Spacing="1">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="AMBIENCE (WET)" Classes="rack-header" FontSize="9" />
+                  <TextBlock Grid.Column="1" Text="{Binding WetPercentText}" Classes="mono-val" FontSize="10" />
+                </Grid>
+                <Slider Minimum="0" Maximum="50" Value="{Binding WetPercent}" IsEnabled="{Binding !IsStudioBypass}"
+                        ToolTip.Tip="Lượng phản xạ phòng/không gian. Makeup tự bù để độ lớn không đổi." />
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" Spacing="1">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="DISTANCE / AIR" Classes="rack-header" FontSize="9" />
+                  <TextBlock Grid.Column="1" Text="{Binding DistanceAirText}" Classes="mono-val" FontSize="10" Foreground="{DynamicResource StudioAmberBrush}" />
+                </Grid>
+                <Slider Minimum="2" Maximum="50" Value="{Binding DistanceMeters}" IsEnabled="{Binding !IsStudioBypass}"
+                        ToolTip.Tip="Khoảng cách nghe: dải cao suy hao mượt theo không khí (shelf 7.5 kHz + LPF 6 dB/oct)" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="2" Spacing="1">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="WARMTH / DE-HARSH" Classes="rack-header" FontSize="9" />
+                  <TextBlock Grid.Column="1" Text="{Binding ToneTrimText}" Classes="mono-val" FontSize="10" Foreground="{DynamicResource StudioGreenBrush}" />
+                </Grid>
+                <Slider Minimum="-4" Maximum="2" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                        Value="{Binding ToneTrimDb}" IsEnabled="{Binding !IsStudioBypass}"
+                        ToolTip.Tip="Bù tông màu tai nghe/loa: kéo trái làm ấm &amp; bớt chói (high-shelf 4.5 kHz), kéo phải sáng hơn" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="3" Spacing="3" VerticalAlignment="Center">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                  <ToggleButton Classes="hw-toggle amber"
+                                IsChecked="{Binding IsPaLimiterEnabled}"
+                                IsEnabled="{Binding !IsStudioBypass}"
+                                Padding="7,2"
+                                FontSize="9.5"
+                                Content="PA LIMITER"
+                                ToolTip.Tip="Mô phỏng limiter bảo vệ dàn loa sự kiện (lookahead 1.5 ms, không méo nhảy bậc). Đồng hồ GR luôn hiển thị cả Safety Guard." />
+                  <Slider Grid.Column="1"
+                          Minimum="0" Maximum="6"
+                          Value="{Binding PaDriveDb}"
+                          IsEnabled="{Binding IsPaLimiterEnabled}"
+                          VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding PaGrReadout}" Classes="mono-val" FontSize="10" Foreground="{DynamicResource StudioRoseBrush}" VerticalAlignment="Center"
+                             ToolTip.Tip="Gain Reduction của limiter đầu ra (PA Limiter + Safety Guard -0.5 dBFS)" />
+                </Grid>
+                <ProgressBar Minimum="0" Maximum="1" Value="{Binding PaGrBarRatio}" Height="5" Foreground="{DynamicResource StudioRoseBrush}" />
+              </StackPanel>
+
+              <Button Grid.Column="4"
+                      Classes="hw-btn"
+                      Command="{Binding ResetPresetTrimsCommand}"
+                      IsEnabled="{Binding !IsStudioBypass}"
+                      Padding="8,5"
+                      VerticalAlignment="Center"
+                      ToolTip.Tip="Khôi phục thông số chuẩn của môi trường đang chọn">
+                <TextBlock Text="RESET" FontSize="10" />
+              </Button>
+            </Grid>
+          </Border>
+
+          <!-- 4. Diagnostic Monitor Matrix (15ms Zero-Latency Crossfade Filters) -->
+          <Border Grid.Row="3" Classes="lcd-display" Padding="7,5">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <ic:SymbolIcon Symbol="Filter" FontSize="12" Foreground="{DynamicResource StudioRoseBrush}" />
+                <TextBlock Text="DIAGNOSTIC SOLO" Classes="rack-header" FontSize="9.5" VerticalAlignment="Center" />
+              </StackPanel>
+
+              <WrapPanel Grid.Column="1" Orientation="Horizontal" ItemSpacing="4" LineSpacing="4" VerticalAlignment="Center">
+                <Button Classes="seg-btn" Classes.active="{Binding IsDiagFull}" Command="{Binding SelectDiagnosticSoloCommand}" CommandParameter="full" Content="FULL SPECTRUM" />
+                <Button Classes="seg-btn" Classes.active-cyan="{Binding IsDiagSub150}" Command="{Binding SelectDiagnosticSoloCommand}" CommandParameter="sub_150"
+                        ToolTip.Tip="Cắt thông thấp &lt; 150 Hz (24 dB/oct) để soi độ rền Sub-bass và cộng hưởng phòng" Content="SOLO SUB (&lt;150Hz)" />
+                <Button Classes="seg-btn" Classes.active-cyan="{Binding IsDiagKickSub}" Command="{Binding SelectDiagnosticSoloCommand}" CommandParameter="kick_sub"
+                        ToolTip.Tip="Cô lập dải 30–120 Hz để kiểm tra tương quan pha &amp; lực đập giữa Kick và Sub" Content="KICK–SUB (30–120Hz)" />
+                <Button Classes="seg-btn" Classes.active-rose="{Binding IsDiagHarshness}" Command="{Binding SelectDiagnosticSoloCommand}" CommandParameter="harshness"
+                        ToolTip.Tip="Phóng đại vùng nhạy tai Line Array (2.5–5 kHz) và dải cao AI Upscale (&gt;12 kHz) để bắt lỗi chói gắt / kim loại" Content="HARSHNESS AUDIT" />
+                <Button Classes="seg-btn" Classes.active-emerald="{Binding IsDiagMono}" Command="{Binding SelectDiagnosticSoloCommand}" CommandParameter="mono"
+                        ToolTip.Tip="Gộp Mono (L+R -6dB) kiểm tra hiện tượng triệt tiêu pha dải trầm &amp; sụt năng lượng trên hệ thống loa Club Mono" Content="MONO CLUB SUM" />
+                <Button Classes="seg-btn" Classes.active="{Binding IsDiagMid}" Command="{Binding SelectDiagnosticSoloCommand}" CommandParameter="mid" Content="MID ONLY" />
+                <Button Classes="seg-btn" Classes.active-rose="{Binding IsDiagSide}" Command="{Binding SelectDiagnosticSoloCommand}" CommandParameter="side"
+                        ToolTip.Tip="Nghe riêng kênh Side (L-R): dưới 110 Hz phải sạch tuyệt đối để đạt chuẩn Pure Mono Sub!" Content="SIDE ONLY" />
+              </WrapPanel>
+            </Grid>
+          </Border>
+
+          <!-- 5. Seekable Multiband Waveform + Live Post-Speaker Multiband Raw Spectrum (Matching TEST Tab!) -->
+          <Grid Grid.Row="4" RowDefinitions="52,*" RowSpacing="6">
+            <Border Grid.Row="0" Classes="oled-scope" Padding="2">
+              <ctrl:WaveformSeekControl x:Name="ClubWaveformSeek"
+                                        Peaks="{Binding Root.WaveformPeaks}"
+                                        StereoWaveform="{Binding Root.StereoWaveform}"
+                                        Progress="{Binding Root.PlaybackProgress}"
+                                        AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                        ColorMode="{Binding Root.TestLab.WaveColorMode}"
+                                        IsStereoSplit="{Binding Root.TestLab.WaveStereoSplit}"
+                                        IsLiveMode="False" />
+            </Border>
+
+            <Border Grid.Row="1" Classes="studio-rack" Padding="7,5" MinHeight="110">
+              <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <TextBlock Text="POST-SPEAKER HIGH-RES SPECTRUM — MULTIBAND RAW • FFT 65536 • 0–24K (DI CHUỘT ĐỌC dBFS | Hz | CENTS)"
+                             Classes="rack-header"
+                             FontSize="9.2"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1"
+                             Text="{Binding Root.LiveAnalysis.PeakPitchReadout}"
+                             Classes="mono-val"
+                             FontSize="9.5"
+                             Foreground="{DynamicResource StudioCyanBrush}"
+                             VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="2"
+                            ItemsSource="{Binding SpectrumChannelOptions}"
+                            SelectedIndex="{Binding SpectrumChannelIndex}"
+                            MinHeight="23"
+                            Padding="7,1"
+                            FontSize="10"
+                            ToolTip.Tip="Chế độ kênh phổ Multiband: Stereo, Mid/Side, hoặc L / R" />
+                </Grid>
+                <Border Grid.Row="1" Classes="oled-scope" ClipToBounds="True">
+                  <ctrl:PitchSpectrumControl x:Name="ClubMultibandSpectrum"
+                                             AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                             IsFrozen="False"
+                                             DrawStyle="0"
+                                             ThemeIndex="2"
+                                             ChannelMode="{Binding SpectrumChannelIndex}"
+                                             UseLinearScale="True"
+                                             ShowPeakHold="False"
+                                             ShowGrid="True"
+                                             IsCompactMode="False"
+                                             FloorDb="-96" />
+                </Border>
+              </Grid>
+            </Border>
+          </Grid>
+
+        </Grid>
+      </Border>
+
+      <!-- ==================== RIGHT COLUMN: BLIND A/B SHOOTOUT + CLUB & STAGE QC SCORECARD ==================== -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
+
+        <!-- 1. DOUBLE-BLIND A/B SHOOTOUT MODULE -->
+        <Border Grid.Row="0" Classes="studio-rack" Padding="10,8">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <ic:SymbolIcon Symbol="EyeOff" FontSize="13" Foreground="{DynamicResource StudioPrimaryBrush}" />
+                <TextBlock Text="BLIND A/B ACOUSTIC SHOOTOUT" Classes="rack-header" Foreground="{DynamicResource StudioTextPrimaryBrush}" />
+              </StackPanel>
+
+              <Button Grid.Column="1"
+                      Classes="violet-cta"
+                      Command="{Binding StartBlindTestCommand}"
+                      IsVisible="{Binding !IsBlindModeActive}"
+                      Padding="10,4"
+                      FontSize="10.5"
+                      Content="START BLIND A/B" />
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsBlindModeActive}">
+                <Button Classes="hw-btn" Command="{Binding RevealBlindResultsCommand}" Padding="8,3" FontSize="10" Content="REVEAL" />
+                <Button Classes="hw-btn" Command="{Binding ExitBlindTestCommand}" Padding="8,3" FontSize="10" Content="EXIT" />
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Text="{Binding BlindSummaryText}"
+                       FontSize="10.5"
+                       Foreground="{DynamicResource StudioTextSecondaryBrush}"
+                       TextWrapping="Wrap" />
+
+            <!-- Active Blind Audition & Voting Controls -->
+            <StackPanel Spacing="5" IsVisible="{Binding IsBlindModeActive}">
+              <Grid ColumnDefinitions="*,*,Auto,*" ColumnSpacing="5">
+                <Button Grid.Column="0"
+                        Classes="seg-btn"
+                        Classes.active-cyan="{Binding IsListeningBlindX}"
+                        Command="{Binding ListenBlindXCommand}"
+                        Padding="8,6"
+                        HorizontalContentAlignment="Center"
+                        Content="LISTEN X" />
+                <Button Grid.Column="1"
+                        Classes="seg-btn"
+                        Classes.active-emerald="{Binding IsListeningBlindY}"
+                        Command="{Binding ListenBlindYCommand}"
+                        Padding="8,6"
+                        HorizontalContentAlignment="Center"
+                        Content="LISTEN Y" />
+                <Button Grid.Column="2"
+                        Classes="hw-btn"
+                        Command="{Binding VoteBlindXCommand}"
+                        Padding="9,6"
+                        FontSize="10"
+                        ToolTip.Tip="Bình chọn SOURCE X nghe tốt hơn trên loa hiện tại &amp; chuyển sang vòng tiếp theo"
+                        Content="VOTE X ★" />
+                <Button Grid.Column="3"
+                        Classes="hw-btn"
+                        Command="{Binding VoteBlindYCommand}"
+                        Padding="9,6"
+                        FontSize="10"
+                        ToolTip.Tip="Bình chọn SOURCE Y nghe tốt hơn trên loa hiện tại &amp; chuyển sang vòng tiếp theo"
+                        Content="VOTE Y ★" />
+              </Grid>
+
+              <ItemsControl ItemsSource="{Binding BlindHistory}" MaxHeight="66">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:BlindTestRoundResult">
+                    <Border Background="{DynamicResource StudioLcdBgBrush}" CornerRadius="4" Padding="7,3" Margin="0,1">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding RoundNumber, StringFormat='R#{0}'}" Classes="mono-val" FontSize="9.5" />
+                        <TextBlock Grid.Column="1" Text="{Binding SpeakerPresetName}" FontSize="9.5" Foreground="{DynamicResource StudioTextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding DisplayWinnerName}" Classes="mono-val" FontSize="9.5" Foreground="{DynamicResource StudioGreenBrush}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- 2. DIRECT 2-FILE RAW ACOUSTIC TELEMETRY COMPARISON (NO SUBJECTIVE GRADING) -->
+        <Border Grid.Row="1" Classes="studio-rack" Padding="10,8">
+          <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
+
+            <!-- Header: Title + Direct 1-Click Auto-Fix Actions (Club / Stage) -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <ic:SymbolIcon Symbol="DataBarVertical" FontSize="13" Foreground="{DynamicResource StudioCyanBrush}" />
+                <TextBlock Text="DỮ LIỆU ĐO TRỰC TIẾP 2 FILE (A vs B/C)" Classes="rack-header" Foreground="{DynamicResource StudioTextPrimaryBrush}" />
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button Classes="hw-btn"
+                        Command="{Binding RunAutoFixClubCommand}"
+                        IsEnabled="{Binding CanRunAutoFix}"
+                        Padding="8,3.5"
+                        FontSize="9.5"
+                        ToolTip.Tip="Chuẩn hóa file về thông số Club (-7.0 LUFS, TP ≤ -0.50 dBTP, Crest 6–9 dB) và nạp vào Slot C">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <ic:SymbolIcon Symbol="Wand" FontSize="11" Foreground="{DynamicResource StudioCyanBrush}" />
+                    <TextBlock Text="FIX CLUB" FontWeight="Bold" />
+                  </StackPanel>
+                </Button>
+
+                <Button Classes="hw-btn"
+                        Command="{Binding RunAutoFixStageCommand}"
+                        IsEnabled="{Binding CanRunAutoFix}"
+                        Padding="8,3.5"
+                        FontSize="9.5"
+                        ToolTip.Tip="Chuẩn hóa file về thông số Stage/Festival (-5.0 LUFS, TP ≤ -0.38 dBTP) và nạp vào Slot C">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <ic:SymbolIcon Symbol="Wand" FontSize="11" Foreground="{DynamicResource StudioGreenBrush}" />
+                    <TextBlock Text="FIX STAGE" FontWeight="Bold" />
+                  </StackPanel>
+                </Button>
+
+                <Button Classes="hw-btn"
+                        Command="{Binding RevealFixedFileCommand}"
+                        IsVisible="{Binding HasFixedOutput}"
+                        Padding="7,3.5"
+                        FontSize="9.5"
+                        ToolTip.Tip="Mở thư mục chứa file đã chuẩn hóa">
+                  <ic:SymbolIcon Symbol="FolderOpen" FontSize="11" Foreground="{DynamicResource StudioAmberBrush}" />
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <!-- Status Subtitle -->
+            <TextBlock Grid.Row="1"
+                       Text="{Binding QcStatusText}"
+                       FontSize="9.8"
+                       Foreground="{DynamicResource StudioTextMutedBrush}"
+                       TextTrimming="CharacterEllipsis" />
+
+            <!-- Loaded 2-File Legend Strip -->
+            <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="6">
+              <Border Grid.Column="0" Classes="lcd-display" Padding="7,3.5">
+                <TextBlock Text="{Binding File1Label}"
+                           Classes="mono-val"
+                           FontSize="9.5"
+                           Foreground="{DynamicResource StudioCyanBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding File1Label}" />
+              </Border>
+              <Border Grid.Column="1" Classes="lcd-display" Padding="7,3.5">
+                <TextBlock Text="{Binding File2Label}"
+                           Classes="mono-val"
+                           FontSize="9.5"
+                           Foreground="{DynamicResource StudioGreenBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding File2Label}" />
+              </Border>
+            </Grid>
+
+            <!-- Direct Side-by-Side Raw Metrics Table (File 1 vs File 2 + Delta) -->
+            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+              <Border Classes="studio-well" Padding="6,5">
+                <StackPanel Spacing="2.5">
+                  <Grid ColumnDefinitions="1.3*,1.05*,1.05*,0.72*" Margin="4,0,4,3" ColumnSpacing="6">
+                    <TextBlock Text="THÔNG SỐ ĐO ĐẠC" Classes="rack-header" FontSize="8.8" />
+                    <TextBlock Grid.Column="1" Text="{Binding File1Header}" Classes="rack-header" FontSize="8.8" Foreground="{DynamicResource StudioCyanBrush}" />
+                    <TextBlock Grid.Column="2" Text="{Binding File2Header}" Classes="rack-header" FontSize="8.8" Foreground="{DynamicResource StudioGreenBrush}" />
+                    <TextBlock Grid.Column="3" Text="CHÊNH (Δ)" Classes="rack-header" FontSize="8.8" HorizontalAlignment="Right" />
+                  </Grid>
+
+                  <ItemsControl ItemsSource="{Binding ComparisonRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="models:DualFileComparisonRowDto">
+                        <Border Background="{DynamicResource StudioLcdBgBrush}"
+                                BorderBrush="{DynamicResource StudioBorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="6,4"
+                                Margin="0,1.2">
+                          <Grid ColumnDefinitions="1.3*,1.05*,1.05*,0.72*" ColumnSpacing="6" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Metric}" FontSize="10.2" FontWeight="SemiBold" Foreground="{DynamicResource StudioTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Text="{Binding File1}" Classes="mono-val" FontSize="9.8" Foreground="{DynamicResource StudioCyanBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Text="{Binding File2}" Classes="mono-val" FontSize="9.8" Foreground="{DynamicResource StudioGreenBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Text="{Binding Delta}" Classes="mono-val" FontSize="9.5" Foreground="{DynamicResource StudioAmberBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </ScrollViewer>
+
+            <!-- Footer Quick Hint -->
+            <TextBlock Grid.Row="4"
+                       Text="Mẹo: Nạp File gốc vào LOAD A và File Master vào LOAD C để đối chiếu trực tiếp toàn bộ thông số song song."
+                       FontSize="9.5"
+                       Foreground="{DynamicResource StudioTextDimBrush}"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

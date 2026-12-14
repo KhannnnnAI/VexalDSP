@@ -6,7 +6,7 @@
 
 ---
 
-**Project:** AudioSR Studio Pro
+**Project:** VexalDSP Studio Pro
 **Generated:** 2026-12-01 13:52:12
 **Category:** Music Creation & Beat Maker
 

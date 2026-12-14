@@ -41,6 +41,8 @@ desktop_app/**/obj/
 *.user
 *.suo
 *.cache
+vexaldsp_ffi.dll
+vexaldsp_native*.pyd
 audiosr_ffi.dll
 audiosr_native*.pyd
 native_core/vendor/**/*.dll

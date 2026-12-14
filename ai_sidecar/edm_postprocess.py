@@ -63,7 +63,7 @@ def create_timestamped_output_dir(base_out_dir: Union[str, os.PathLike], track_n
 
 
 try:
-    import audiosr_native as _rust_dsp
+    import vexaldsp_native as _rust_dsp
     _HAS_RUST_DSP = True
 except Exception:
     _rust_dsp = None

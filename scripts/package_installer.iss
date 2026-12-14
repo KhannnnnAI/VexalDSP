@@ -1,6 +1,6 @@
 ; Inno Setup 6 Installer Script for VexalDSP Realtime Stem Engine (< 80 MB Target)
 ; Build first with:
-;   dotnet publish desktop_app\AudioSR.Studio\AudioSR.Studio.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:PublishTrimmed=false -o dist\publish_win_x64
+;   dotnet publish desktop_app\VexalDSP.Studio\VexalDSP.Studio.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:PublishTrimmed=false -o dist\publish_win_x64
 ; Then compile installer:
 ;   ISCC.exe scripts\package_installer.iss
 

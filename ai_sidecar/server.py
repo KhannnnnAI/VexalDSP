@@ -3,7 +3,7 @@ VexalDSP — Pure Local Native AI/DSP Sidecar Server.
 Serves ONLY the C# Avalonia 12 Native Desktop Studio over local loopback (127.0.0.1):
 - Zero HTML / Zero Browser / Zero Gradio / Zero Multipart Upload overhead
 - Zero-Copy Local File Paths (/api/v2/*-local)
-- Accelerated by unified Rust Core (`audiosr_native.pyd`, AVX2+FMA + Rayon)
+- Accelerated by unified Rust Core (`vexaldsp_native.pyd`, AVX2+FMA + Rayon)
 - Real-Time WebSocket DDIM / Dual-GPU / VRAM Telemetry (/ws/progress/{job_id})
 - Parent PID Watchdog + Clean Graceful VRAM Release (/api/shutdown)
 """
@@ -97,7 +97,7 @@ def _start_parent_pid_watchdog(parent_pid: int):
                 _hard_exit_now(f"[Watchdog] Parent PID {parent_pid} already gone -> exiting immediately.")
                 return
             try:
-                # Block on OS kernel handle (0% CPU) until parent AudioSR.Studio.exe terminates!
+                # Block on OS kernel handle (0% CPU) until parent VexalDSP.exe terminates!
                 kernel32.WaitForSingleObject(h, INFINITE)
                 code = wintypes.DWORD(0)
                 if not kernel32.GetExitCodeProcess(h, ctypes.byref(code)) or int(code.value) != STILL_ACTIVE:
@@ -150,7 +150,7 @@ from genre_profiles import (
 )
 
 try:
-    import audiosr_native as _rust_dsp
+    import vexaldsp_native as _rust_dsp
     _HAS_RUST_DSP = True
     _RUST_ENGINE_INFO = _rust_dsp.engine_info()
 except Exception:
@@ -653,7 +653,7 @@ async def api_v2_upscale_local(req: LocalUpscaleRequest):
             progress=tracker,
         )
 
-        tracker.mark_done(f"Hoàn tất xuất AudioSR 48kHz & Master [{prof['short_name']}]!")
+        tracker.mark_done(f"Hoàn tất xuất VexalDSP 48kHz & Master [{prof['short_name']}]!")
 
         sr_abs = os.path.abspath(sr_out_path) if sr_out_path else None
         ms_abs = os.path.abspath(master_out_path) if master_out_path else None

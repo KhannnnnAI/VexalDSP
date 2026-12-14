@@ -28,10 +28,10 @@ flowchart TB
     %% ==================== LAYER 2: NATIVE CORE ====================
     subgraph L2["LAYER 2 — Unified Rust SIMD & DirectML Core (native_core/)"]
         direction LR
-        FFI["C-ABI Bridge\naudiosr_ffi.dll\nZero-GC LibraryImport"]:::bridge
-        DSP["audiosr-dsp-core (AVX2+FMA)\n65K FFT • EBU R128 • 4× True Peak\nFIR X-Over • Live DSP <5ms\nClub/Stage IR • StemMixer 0ms"]:::rust
-        STEMS["audiosr-live-stems (DirectML)\n75% COLA STFT (<-120 dBFS)\nBand-SCNet + MDX-HQ3 Hybrid\nPI Drift ASRC • Thermal Governor"]:::rust
-        PYO3["PyO3 Extension\naudiosr_native.pyd\nSingle Source of Truth"]:::bridge
+        FFI["C-ABI Bridge\nvexaldsp_ffi.dll\nZero-GC LibraryImport"]:::bridge
+        DSP["vexaldsp-dsp-core (AVX2+FMA)\n65K FFT • EBU R128 • 4× True Peak\nFIR X-Over • Live DSP <5ms\nClub/Stage IR • StemMixer 0ms"]:::rust
+        STEMS["vexaldsp-live-stems (DirectML)\n75% COLA STFT (<-120 dBFS)\nBand-SCNet + MDX-HQ3 Hybrid\nPI Drift ASRC • Thermal Governor"]:::rust
+        PYO3["PyO3 Extension\nvexaldsp_native.pyd\nSingle Source of Truth"]:::bridge
     end
 
     %% ==================== LAYER 3: PYTHON AI SIDECAR ====================
@@ -77,7 +77,7 @@ flowchart TB
 
 | Nguyên tắc | Giải pháp kỹ thuật trong VexalDSP | Lợi ích đạt được |
 | :--- | :--- | :--- |
-| **Single Source of Truth (DSP)** | Toàn bộ thuật toán DSP quan trọng (FIR Crossover, EBU R128, 4× True Peak, Mastering, Club IR, StemMixer) viết **một lần duy nhất bằng Rust** (`audiosr-dsp-core`), đóng gói ra cả `audiosr_ffi.dll` (C#) và `audiosr_native.pyd` (Python). | Nghe thử thời gian thực trên C# và file xuất ra từ Python trùng khớp tuyệt đối 100%, không lệch pha hay sai số triển khai. |
+| **Single Source of Truth (DSP)** | Toàn bộ thuật toán DSP quan trọng (FIR Crossover, EBU R128, 4× True Peak, Mastering, Club IR, StemMixer) viết **một lần duy nhất bằng Rust** (`vexaldsp-dsp-core`), đóng gói ra cả `vexaldsp_ffi.dll` (C#) và `vexaldsp_native.pyd` (Python). | Nghe thử thời gian thực trên C# và file xuất ra từ Python trùng khớp tuyệt đối 100%, không lệch pha hay sai số triển khai. |
 | **Zero-Copy Local IPC** | Giao tiếp giữa C# UI và Python Sidecar chỉ truyền **đường dẫn file nội bộ + tham số JSON** qua `127.0.0.1` và tiến độ qua WebSocket — không bao giờ upload HTTP multipart file WAV hàng trăm MB. | Độ trễ khởi tạo gần như 0 ms, tiết kiệm RAM và ổ đĩa tạm. |
 | **Zero-GC Audio Thread** | Đường tín hiệu âm thanh trong Rust & C# dùng buffer cố định (ring buffer, ping-pong state pool), không cấp phát heap trong callback âm thanh. | Không bao giờ bị drop-out, click/pop ngay cả ở buffer WASAPI/ASIO 10–20 ms. |
 | **Zero-Waste UI Rendering** | Cả `MainWindow` và `MiniMetersDockWindow` chia sẻ 1 bus `AudioAnalysisFrame` 60 FPS duy nhất; mọi control đo kiểm tra `IsEffectivelyVisible` trước khi vẽ. | Khi ẩn Studio để dùng Mini Bar (hoặc ngược lại), 0% CPU/GPU bị lãng phí cho cửa sổ đang ẩn. |
@@ -163,7 +163,7 @@ sequenceDiagram
     participant API as FastAPI Sidecar (server.py)
     participant CUDA as NVIDIA RTX (CUDA Main)
     participant IGPU as Intel UHD iGPU (OpenVINO Subprocess)
-    participant RUST as Rust PyO3 (audiosr_native.pyd)
+    participant RUST as Rust PyO3 (vexaldsp_native.pyd)
 
     UI->>API: POST /api/v2/upscale-local (Zero-Copy Path + Genre Params)
     UI-->>API: WS /ws/progress/{job_id} (Live DDIM + VRAM Telemetry)
@@ -196,9 +196,9 @@ sequenceDiagram
 | | `Services/StudioAudioPlayer.cs`, `AudioDeviceEnumeratorService.cs` | Phát A/B/C đồng bộ mẫu, Dual-Out Master + Booth/Headphones, WASAPI Shared/Exclusive & ASIO Pro. |
 | | `Services/SystemLoopbackService.cs`, `PerProcessLoopbackCapture.cs`, `AudioSessionDucker.cs` | Bắt âm thanh toàn hệ thống hoặc theo PID ứng dụng, tự cô lập tiếng gốc / VB-CABLE. |
 | | `Services/PythonSidecarService.cs`, `Interop/WindowsJobObject.cs` | Khởi tạo, giám sát vòng đời & thu hồi sạch Python Sidecar. |
-| **Rust Core (`native_core/`)** | `audiosr-dsp-core` | 10 module DSP AVX2+FMA: `analyzer_rt`, `club_stage_sim`, `ebur128`, `filters`, `fusion`, `inspector`, `live_preview`, `mastering`, `stem_mixer`, `waveform`. |
-| | `audiosr-live-stems` | 6 module tách stem thời gian thực: `stft_stream`, `inference`, `mdx_stream`, `drift`, `governor`, `engine`. |
-| | `audiosr-ffi` & `audiosr-py` | Cầu nối C-ABI (`audiosr_ffi.dll`) cho C# và PyO3 (`audiosr_native.pyd`) cho Python. |
+| **Rust Core (`native_core/`)** | `vexaldsp-dsp-core` | 10 module DSP AVX2+FMA: `analyzer_rt`, `club_stage_sim`, `ebur128`, `filters`, `fusion`, `inspector`, `live_preview`, `mastering`, `stem_mixer`, `waveform`. |
+| | `vexaldsp-live-stems` | 6 module tách stem thời gian thực: `stft_stream`, `inference`, `mdx_stream`, `drift`, `governor`, `engine`. |
+| | `vexaldsp-ffi` & `vexaldsp-py` | Cầu nối C-ABI (`vexaldsp_ffi.dll`) cho C# và PyO3 (`vexaldsp_native.pyd`) cho Python. |
 | **AI Sidecar (`ai_sidecar/`)** | `server.py`, `app.py`, `inference.py` | Máy chủ FastAPI/WebSocket nội bộ, quản lý vòng đời model AudioSR & VRAM offload. |
 | | `audiosr/igpu_engine.py`, `audiosr/igpu_worker.py` | Điều phối Dual-GPU CUDA + OpenVINO iGPU cô lập tiến trình + Circuit Breaker. |
 | | `hybrid_fusion.py`, `edm_postprocess.py`, `club_qc_analyzer.py`, `stem_models.py`, `stem_separator.py` | Ghép phổ lai, hậu kỳ mastering, kiểm chuẩn Club QC và tách Stem UVR (HTDemucs v4 / MDX-HQ3). |

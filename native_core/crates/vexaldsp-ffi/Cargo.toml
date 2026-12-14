@@ -1,0 +1,12 @@
+[package]
+name = "vexaldsp-ffi"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "vexaldsp_ffi"
+crate-type = ["cdylib"]
+
+[dependencies]
+vexaldsp-dsp-core = { path = "../vexaldsp-dsp-core" }
+vexaldsp-live-stems = { path = "../vexaldsp-live-stems" }

@@ -1,0 +1,14 @@
+[package]
+name = "vexaldsp-py"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "vexaldsp_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+vexaldsp-dsp-core = { path = "../vexaldsp-dsp-core" }
+pyo3 = { version = "0.22", features = ["extension-module"] }
+numpy = "0.22"
+rayon = "1.10"

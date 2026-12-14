@@ -106,7 +106,7 @@ Dùng để nâng cấp file nhạc mất tần số cao (MP3/128–320 kbps, b�
 1. **Nạp file**: Bấm ô `INPUT SOURCE` hoặc kéo thả file nhạc vào cửa sổ. Hệ thống sẽ tự phân tích điểm cắt tần số thực (`True Ceiling`), độ lớn và `BPM`.
 2. **Chuỗi tín hiệu ngang (Signal Chain 6 Node)**:
    - `TEMPO SYNC`: Bật/tắt khóa nhịp BPM.
-   - `AUDIOSR 48K AI`: Bật `2×GPU` để chạy song song NVIDIA RTX + Intel iGPU.
+   - `VEXALDSP 48K AI`: Bật `2×GPU` để chạy song song NVIDIA RTX + Intel iGPU.
    - `FIR X-OVER`: Tần số cắt ghép giữa dải thấp/trung gốc (giữ nguyên 100% độ chắc) và dải cao AI tái tạo. Bật `AUTO` để tự đồng bộ theo điểm cắt đầu vào.
    - `GENRE LPF CEILING`: Trần cắt tần số cao theo thể loại.
    - `MASTER OUT`: Bật nút nguồn để chạy Phase 2 Mastering; bật `TRIM` để tự cắt khoảng lặng số chết (`≤ -65 dBFS` kéo dài `> 3.5s`, vẫn bảo toàn hoàn toàn DJ Extended Mix Outro).

@@ -2,7 +2,7 @@
 Automated End-to-End Impulse Latency & Phase Null-Test Harness (Ultra-Low + Hybrid HQ)
 
 Measures true sample-accurate End-to-End latency & GPU inference breakdown directly against the
-compiled Rust `audiosr_ffi.dll` (`live_engine_create` & `live_hybrid_engine_create`):
+compiled Rust `vexaldsp_ffi.dll` (`live_engine_create` & `live_hybrid_engine_create`):
   - `--hybrid-mode 0`: ULTRA-LOW Causal Band-SCNet (`n_fft=2048, hop=512`, < 60 ms)
   - `--hybrid-mode 1`: 2-STEM HQ FAST (`MDX-HQ3 dim_t=32 FP16`, ~135 ms)
   - `--hybrid-mode 2`: 4-STEM HYBRID HQ (`MDX-HQ3 dim_t=32 FP16` -> `Band-SCNet 2.60M FP16`, ~148 ms)
@@ -68,7 +68,7 @@ def run_benchmark(
     hops: int,
 ) -> None:
     if not os.path.isfile(dll_path):
-        raise FileNotFoundError(f"audiosr_ffi.dll not found at {dll_path}")
+        raise FileNotFoundError(f"vexaldsp_ffi.dll not found at {dll_path}")
 
     vendor_dir = os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(dll_path))),
@@ -187,7 +187,7 @@ if __name__ == "__main__":
     ap.add_argument(
         "--dll",
         type=str,
-        default=os.path.join(repo_root, "native_core", "target", "release", "audiosr_ffi.dll"),
+        default=os.path.join(repo_root, "native_core", "target", "release", "vexaldsp_ffi.dll"),
     )
     ap.add_argument(
         "--model",

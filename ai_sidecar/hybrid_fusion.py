@@ -47,7 +47,7 @@ from audio_inspector import (
 )
 
 try:
-    import audiosr_native as _rust_dsp
+    import vexaldsp_native as _rust_dsp
     _HAS_RUST_DSP = True
 except Exception:
     _rust_dsp = None

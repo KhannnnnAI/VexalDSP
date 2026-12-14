@@ -1,5 +1,5 @@
 """
-End-to-End Real-Audio SDR & Null-Sum Verification directly through Rust Release `audiosr_ffi.dll`.
+End-to-End Real-Audio SDR & Null-Sum Verification directly through Rust Release `vexaldsp_ffi.dll`.
 Tests `live_hybrid_engine_create` (Mode 2: 4-STEM HYBRID HQ = MDX-HQ3 t32 FP16 + Band-SCNet 2.60M FP16)
 on a real MUSDB18-HQ test track (DirectML RTX 4060) and checks:
   1. CLEAN VOCAL (Solo Stem 0) -> Vocal SDR (dB)
@@ -21,8 +21,8 @@ import soundfile as sf
 from measure_impulse_latency import FfiLiveEngineTelemetry
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RELEASE_DIR = REPO_ROOT / "desktop_app" / "AudioSR.Studio" / "bin" / "Release" / "net10.0"
-DLL_PATH = str(RELEASE_DIR / "audiosr_ffi.dll")
+RELEASE_DIR = REPO_ROOT / "desktop_app" / "VexalDSP.Studio" / "bin" / "Release" / "net10.0"
+DLL_PATH = str(RELEASE_DIR / "vexaldsp_ffi.dll")
 MDX_PATH = str(RELEASE_DIR / "assets" / "models" / "live_stems" / "mdx_hq3_t32_fp16.onnx")
 SCNET_PATH = str(RELEASE_DIR / "assets" / "models" / "live_stems" / "band_scnet_causal_fp16.onnx")
 TRACK_DIR = Path(r"C:\Datasets\musdb18hq\test\Arise - Run Run Run")

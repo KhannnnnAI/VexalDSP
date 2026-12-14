@@ -1,0 +1,122 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- VexalDSP Studio Pro v4 — Anodized Obsidian DAW + Adobe Spectrum + Ozone/MiniMeters Palette -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Dark">
+      <!-- Override default Fluent Windows blue accent with Studio Violet -->
+      <Color x:Key="SystemAccentColor">#8B5CF6</Color>
+      <Color x:Key="SystemAccentColorLight1">#A78BFA</Color>
+      <Color x:Key="SystemAccentColorLight2">#C4B5FD</Color>
+      <Color x:Key="SystemAccentColorDark1">#7C3AED</Color>
+      <Color x:Key="SystemAccentColorDark2">#6D28D9</Color>
+
+      <!-- Chassis & Anodized Aluminum Surface Hierarchy -->
+      <Color x:Key="StudioOledBlackColor">#04060A</Color>
+      <Color x:Key="StudioCanvasColor">#080B12</Color>
+      <Color x:Key="StudioTopbarColor">#0B0E17</Color>
+      <Color x:Key="StudioBgColor">#0E121C</Color>
+      <Color x:Key="StudioCardColor">#121724</Color>
+      <Color x:Key="StudioCardHoverColor">#182032</Color>
+      <Color x:Key="StudioElevatedColor">#1B2335</Color>
+      <Color x:Key="StudioLcdBgColor">#05070C</Color>
+      <Color x:Key="StudioMutedColor">#141928</Color>
+
+      <!-- Pro Studio LED Signal Colors -->
+      <Color x:Key="StudioPrimaryColor">#8B5CF6</Color>
+      <Color x:Key="StudioPrimaryHoverColor">#A78BFA</Color>
+      <Color x:Key="StudioSecondaryColor">#6366F1</Color>
+      <Color x:Key="StudioCyanColor">#22D3EE</Color>
+      <Color x:Key="StudioGreenColor">#10B981</Color>
+      <Color x:Key="StudioGreenHoverColor">#059669</Color>
+      <Color x:Key="StudioRoseColor">#F43F5E</Color>
+      <Color x:Key="StudioAmberColor">#F59E0B</Color>
+      <Color x:Key="StudioDestructiveColor">#EF4444</Color>
+
+      <!-- Typography Hierarchy -->
+      <Color x:Key="StudioTextPrimaryColor">#F1F5F9</Color>
+      <Color x:Key="StudioTextSecondaryColor">#CBD5E1</Color>
+      <Color x:Key="StudioTextMutedColor">#8896AE</Color>
+      <Color x:Key="StudioTextDimColor">#55637A</Color>
+
+      <!-- Metallic Hairline Bevels & Ambient Glows -->
+      <Color x:Key="StudioBorderSubtleColor">#1E2638</Color>
+      <Color x:Key="StudioBorderStrongColor">#2D3852</Color>
+      <Color x:Key="StudioBevelHighlightColor">#2B364F</Color>
+      <Color x:Key="StudioPurpleGlowColor">#2B8B5CF6</Color>
+      <Color x:Key="StudioCyanGlowColor">#2622D3EE</Color>
+      <Color x:Key="StudioGreenGlowColor">#2610B981</Color>
+      <Color x:Key="StudioRoseGlowColor">#28F43F5E</Color>
+      <Color x:Key="StudioAmberGlowColor">#26F59E0B</Color>
+
+      <SolidColorBrush x:Key="StudioOledBlackBrush" Color="{StaticResource StudioOledBlackColor}" />
+      <SolidColorBrush x:Key="StudioCanvasBrush" Color="{StaticResource StudioCanvasColor}" />
+      <SolidColorBrush x:Key="StudioTopbarBrush" Color="{StaticResource StudioTopbarColor}" />
+      <SolidColorBrush x:Key="StudioBgBrush" Color="{StaticResource StudioBgColor}" />
+      <SolidColorBrush x:Key="StudioCardBrush" Color="{StaticResource StudioCardColor}" />
+      <SolidColorBrush x:Key="StudioCardHoverBrush" Color="{StaticResource StudioCardHoverColor}" />
+      <SolidColorBrush x:Key="StudioElevatedBrush" Color="{StaticResource StudioElevatedColor}" />
+      <SolidColorBrush x:Key="StudioLcdBgBrush" Color="{StaticResource StudioLcdBgColor}" />
+      <SolidColorBrush x:Key="StudioMutedBrush" Color="{StaticResource StudioMutedColor}" />
+
+      <SolidColorBrush x:Key="StudioPrimaryBrush" Color="{StaticResource StudioPrimaryColor}" />
+      <SolidColorBrush x:Key="StudioPrimaryHoverBrush" Color="{StaticResource StudioPrimaryHoverColor}" />
+      <SolidColorBrush x:Key="StudioSecondaryBrush" Color="{StaticResource StudioSecondaryColor}" />
+      <SolidColorBrush x:Key="StudioCyanBrush" Color="{StaticResource StudioCyanColor}" />
+      <SolidColorBrush x:Key="StudioGreenBrush" Color="{StaticResource StudioGreenColor}" />
+      <SolidColorBrush x:Key="StudioGreenHoverBrush" Color="{StaticResource StudioGreenHoverColor}" />
+      <SolidColorBrush x:Key="StudioRoseBrush" Color="{StaticResource StudioRoseColor}" />
+      <SolidColorBrush x:Key="StudioAmberBrush" Color="{StaticResource StudioAmberColor}" />
+      <SolidColorBrush x:Key="StudioDestructiveBrush" Color="{StaticResource StudioDestructiveColor}" />
+
+      <SolidColorBrush x:Key="StudioTextPrimaryBrush" Color="{StaticResource StudioTextPrimaryColor}" />
+      <SolidColorBrush x:Key="StudioTextSecondaryBrush" Color="{StaticResource StudioTextSecondaryColor}" />
+      <SolidColorBrush x:Key="StudioTextMutedBrush" Color="{StaticResource StudioTextMutedColor}" />
+      <SolidColorBrush x:Key="StudioTextDimBrush" Color="{StaticResource StudioTextDimColor}" />
+
+      <SolidColorBrush x:Key="StudioBorderSubtleBrush" Color="{StaticResource StudioBorderSubtleColor}" />
+      <SolidColorBrush x:Key="StudioBorderStrongBrush" Color="{StaticResource StudioBorderStrongColor}" />
+      <SolidColorBrush x:Key="StudioBevelHighlightBrush" Color="{StaticResource StudioBevelHighlightColor}" />
+      <SolidColorBrush x:Key="StudioPurpleGlowBrush" Color="{StaticResource StudioPurpleGlowColor}" />
+      <SolidColorBrush x:Key="StudioCyanGlowBrush" Color="{StaticResource StudioCyanGlowColor}" />
+      <SolidColorBrush x:Key="StudioGreenGlowBrush" Color="{StaticResource StudioGreenGlowColor}" />
+      <SolidColorBrush x:Key="StudioRoseGlowBrush" Color="{StaticResource StudioRoseGlowColor}" />
+      <SolidColorBrush x:Key="StudioAmberGlowBrush" Color="{StaticResource StudioAmberGlowColor}" />
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Default">
+      <SolidColorBrush x:Key="StudioOledBlackBrush" Color="#04060A" />
+      <SolidColorBrush x:Key="StudioCanvasBrush" Color="#080B12" />
+      <SolidColorBrush x:Key="StudioTopbarBrush" Color="#0B0E17" />
+      <SolidColorBrush x:Key="StudioBgBrush" Color="#0E121C" />
+      <SolidColorBrush x:Key="StudioCardBrush" Color="#121724" />
+      <SolidColorBrush x:Key="StudioCardHoverBrush" Color="#182032" />
+      <SolidColorBrush x:Key="StudioElevatedBrush" Color="#1B2335" />
+      <SolidColorBrush x:Key="StudioLcdBgBrush" Color="#05070C" />
+      <SolidColorBrush x:Key="StudioMutedBrush" Color="#141928" />
+      <SolidColorBrush x:Key="StudioPrimaryBrush" Color="#8B5CF6" />
+      <SolidColorBrush x:Key="StudioPrimaryHoverBrush" Color="#A78BFA" />
+      <SolidColorBrush x:Key="StudioSecondaryBrush" Color="#6366F1" />
+      <SolidColorBrush x:Key="StudioCyanBrush" Color="#22D3EE" />
+      <SolidColorBrush x:Key="StudioGreenBrush" Color="#10B981" />
+      <SolidColorBrush x:Key="StudioGreenHoverBrush" Color="#059669" />
+      <SolidColorBrush x:Key="StudioRoseBrush" Color="#F43F5E" />
+      <SolidColorBrush x:Key="StudioAmberBrush" Color="#F59E0B" />
+      <SolidColorBrush x:Key="StudioDestructiveBrush" Color="#EF4444" />
+      <SolidColorBrush x:Key="StudioTextPrimaryBrush" Color="#F1F5F9" />
+      <SolidColorBrush x:Key="StudioTextSecondaryBrush" Color="#CBD5E1" />
+      <SolidColorBrush x:Key="StudioTextMutedBrush" Color="#8896AE" />
+      <SolidColorBrush x:Key="StudioTextDimBrush" Color="#55637A" />
+      <SolidColorBrush x:Key="StudioBorderSubtleBrush" Color="#1E2638" />
+      <SolidColorBrush x:Key="StudioBorderStrongBrush" Color="#2D3852" />
+      <SolidColorBrush x:Key="StudioBevelHighlightBrush" Color="#2B364F" />
+      <SolidColorBrush x:Key="StudioPurpleGlowBrush" Color="#2B8B5CF6" />
+      <SolidColorBrush x:Key="StudioCyanGlowBrush" Color="#2622D3EE" />
+      <SolidColorBrush x:Key="StudioGreenGlowBrush" Color="#2610B981" />
+      <SolidColorBrush x:Key="StudioRoseGlowBrush" Color="#28F43F5E" />
+      <SolidColorBrush x:Key="StudioAmberGlowBrush" Color="#26F59E0B" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <FontFamily x:Key="StudioFontSans">avares://Avalonia.Fonts.Inter/Assets#Inter, Segoe UI, sans-serif</FontFamily>
+  <FontFamily x:Key="StudioFontMono">Cascadia Mono, JetBrains Mono, Consolas, monospace</FontFamily>
+</ResourceDictionary>

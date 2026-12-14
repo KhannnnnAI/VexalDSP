@@ -425,7 +425,7 @@ def export_checkpoint(req: ExportRequest):
     cfg = ck.get("config", {"hidden": 80, "num_blocks": 6, "gru_hidden": 192})
 
     out_dir = REPO_ROOT / "assets" / "models" / "live_stems"
-    rel_dir = REPO_ROOT / "desktop_app" / "AudioSR.Studio" / "bin" / "Release" / "net10.0" / "assets" / "models" / "live_stems"
+    rel_dir = REPO_ROOT / "desktop_app" / "VexalDSP.Studio" / "bin" / "Release" / "net10.0" / "assets" / "models" / "live_stems"
 
     inline = (
         f"import sys, os, shutil; sys.path.insert(0, r'{SCRIPT_DIR}'); "

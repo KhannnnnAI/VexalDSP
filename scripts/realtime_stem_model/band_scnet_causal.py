@@ -278,7 +278,7 @@ class BandSCNetCausal(nn.Module):
 
 
 class BandSCNetCausalOnnxWrapper(nn.Module):
-    """Explicit wrapper whose `forward` signature maps 1:1 to Rust `audiosr-live-stems` ONNX contract."""
+    """Explicit wrapper whose `forward` signature maps 1:1 to Rust `vexaldsp-live-stems` ONNX contract."""
 
     def __init__(self, core: BandSCNetCausal):
         super().__init__()

@@ -9,47 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
-name = "audiosr-dsp-core"
-version = "1.0.0"
-dependencies = [
- "num-complex",
- "rayon",
- "realfft",
- "rubato",
- "rustfft",
- "symphonia",
-]
-
-[[package]]
-name = "audiosr-ffi"
-version = "1.0.0"
-dependencies = [
- "audiosr-dsp-core",
- "audiosr-live-stems",
-]
-
-[[package]]
-name = "audiosr-live-stems"
-version = "1.0.0"
-dependencies = [
- "audiosr-dsp-core",
- "num-complex",
- "ort",
- "realfft",
- "rtrb",
-]
-
-[[package]]
-name = "audiosr-py"
-version = "1.0.0"
-dependencies = [
- "audiosr-dsp-core",
- "numpy",
- "pyo3",
- "rayon",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -735,6 +694,47 @@ name = "unindent"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7264e107f553ccae879d21fbea1d6724ac785e8c3bfc762137959b5802826ef3"
+
+[[package]]
+name = "vexaldsp-dsp-core"
+version = "1.0.0"
+dependencies = [
+ "num-complex",
+ "rayon",
+ "realfft",
+ "rubato",
+ "rustfft",
+ "symphonia",
+]
+
+[[package]]
+name = "vexaldsp-ffi"
+version = "1.0.0"
+dependencies = [
+ "vexaldsp-dsp-core",
+ "vexaldsp-live-stems",
+]
+
+[[package]]
+name = "vexaldsp-live-stems"
+version = "1.0.0"
+dependencies = [
+ "num-complex",
+ "ort",
+ "realfft",
+ "rtrb",
+ "vexaldsp-dsp-core",
+]
+
+[[package]]
+name = "vexaldsp-py"
+version = "1.0.0"
+dependencies = [
+ "numpy",
+ "pyo3",
+ "rayon",
+ "vexaldsp-dsp-core",
+]
 
 [[package]]
 name = "windows-link"

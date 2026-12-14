@@ -293,7 +293,7 @@ def run_auto_export(ckpt_path: str, hidden: int, num_blocks: int, gru_hidden: in
             gru_hidden=gru_hidden,
             verify_frames=16,
         )
-        rel_dir = os.path.join(repo_root, "desktop_app", "AudioSR.Studio", "bin", "Release", "net10.0", "assets", "models", "live_stems")
+        rel_dir = os.path.join(repo_root, "desktop_app", "VexalDSP.Studio", "bin", "Release", "net10.0", "assets", "models", "live_stems")
         if os.path.isdir(os.path.dirname(os.path.dirname(os.path.dirname(rel_dir)))):
             os.makedirs(rel_dir, exist_ok=True)
             for fn in ("band_scnet_causal_fp16.onnx", "band_scnet_causal_int8.onnx"):

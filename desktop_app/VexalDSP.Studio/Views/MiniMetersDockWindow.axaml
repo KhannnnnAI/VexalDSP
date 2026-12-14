@@ -1,0 +1,455 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:VexalDSP.Studio.ViewModels"
+        xmlns:ctrl="using:VexalDSP.Studio.Controls"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="VexalDSP.Studio.Views.MiniMetersDockWindow"
+        x:DataType="vm:MiniBarViewModel"
+        Title="VexalDSP MiniMeters"
+        Width="1280"
+        Height="96"
+        MinWidth="180"
+        MinHeight="52"
+        MaxHeight="620"
+        Topmost="{Binding AlwaysOnTop}"
+        Opacity="{Binding WindowOpacity}"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ShowInTaskbar="False"
+        CanResize="True"
+        Background="#000000">
+
+  <Window.Styles>
+    <Style Selector="Button.mini-pill">
+      <Setter Property="Background" Value="#D80B101A" />
+      <Setter Property="Foreground" Value="#CBD5E1" />
+      <Setter Property="BorderBrush" Value="#44384966" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,2.5" />
+      <Setter Property="FontSize" Value="9.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinHeight" Value="21" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.mini-pill:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#EE1D283D" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.mini-pill.active-green">
+      <Setter Property="Background" Value="#D8063A29" />
+      <Setter Property="BorderBrush" Value="#FF10B981" />
+      <Setter Property="Foreground" Value="#A7F3D0" />
+    </Style>
+    <Style Selector="Button.mini-pill.active-cyan">
+      <Setter Property="Background" Value="#D8083344" />
+      <Setter Property="BorderBrush" Value="#FF22D3EE" />
+      <Setter Property="Foreground" Value="#A5F3FC" />
+    </Style>
+    <Style Selector="Button.mini-pill.active-amber">
+      <Setter Property="Background" Value="#D8452406" />
+      <Setter Property="BorderBrush" Value="#FFF59E0B" />
+      <Setter Property="Foreground" Value="#FDE68A" />
+    </Style>
+    <Style Selector="Button.mini-pill.active-violet">
+      <Setter Property="Background" Value="#E03B1D7A" />
+      <Setter Property="BorderBrush" Value="#FF8B5CF6" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+
+    <Style Selector="GridSplitter.mini-split">
+      <Setter Property="Background" Value="#0A101C" />
+      <Setter Property="ResizeDirection" Value="Columns" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="SizeWestEast" />
+    </Style>
+    <Style Selector="GridSplitter.mini-split:pointerover">
+      <Setter Property="Background" Value="#6622D3EE" />
+    </Style>
+  </Window.Styles>
+
+  <Border x:Name="RootFrame"
+          Background="#000000"
+          BorderBrush="#1A2233"
+          BorderThickness="1">
+    <Border.ContextMenu>
+      <ContextMenu x:Name="MiniContextMenu">
+        <MenuItem Header="Mở rộng về Full Studio (Ctrl+Shift+M)" Command="{Binding RestoreFullStudioCommand}" />
+        <Separator />
+        <MenuItem Header="Chế độ xem nhanh (6-in-1 / Riêng 1 mục)">
+          <MenuItem Header="Tất cả 6-in-1 (Thanh ngang MiniMeters)" ToggleType="CheckBox" IsChecked="{Binding IsFocusAll}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="-1" />
+          <Separator />
+          <MenuItem Header="Chỉ xem: 1. Multiband Waveform" ToggleType="CheckBox" IsChecked="{Binding IsFocusWave}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="0" />
+          <MenuItem Header="Chỉ xem: 2. LUFS &amp; Peak Meter" ToggleType="CheckBox" IsChecked="{Binding IsFocusLufs}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="1" />
+          <MenuItem Header="Chỉ xem: 3. Spectrogram" ToggleType="CheckBox" IsChecked="{Binding IsFocusSpec}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="2" />
+          <MenuItem Header="Chỉ xem: 4. Phase Wheel (Audition)" ToggleType="CheckBox" IsChecked="{Binding IsFocusPhase}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="3" />
+          <MenuItem Header="Chỉ xem: 5. Oscilloscope" ToggleType="CheckBox" IsChecked="{Binding IsFocusOsc}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="4" />
+          <MenuItem Header="Chỉ xem: 6. Multiband Spectrum" ToggleType="CheckBox" IsChecked="{Binding IsFocusSpectrum}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="5" />
+        </MenuItem>
+
+        <MenuItem Header="Vị trí ghim màn hình">
+          <MenuItem Header="Thanh đáy màn hình (Bottom Bar)" ToggleType="CheckBox" IsChecked="{Binding IsPresetBottomBar}" Command="{Binding SelectDockPresetCommand}" CommandParameter="BottomBar" />
+          <MenuItem Header="Góc dưới phải (Bottom-Right)" ToggleType="CheckBox" IsChecked="{Binding IsPresetBottomRight}" Command="{Binding SelectDockPresetCommand}" CommandParameter="BottomRight" />
+          <MenuItem Header="Góc dưới trái (Bottom-Left)" ToggleType="CheckBox" IsChecked="{Binding IsPresetBottomLeft}" Command="{Binding SelectDockPresetCommand}" CommandParameter="BottomLeft" />
+          <Separator />
+          <MenuItem Header="Thanh đỉnh màn hình (Top Bar)" ToggleType="CheckBox" IsChecked="{Binding IsPresetTopBar}" Command="{Binding SelectDockPresetCommand}" CommandParameter="TopBar" />
+          <MenuItem Header="Góc trên phải (Top-Right)" ToggleType="CheckBox" IsChecked="{Binding IsPresetTopRight}" Command="{Binding SelectDockPresetCommand}" CommandParameter="TopRight" />
+          <MenuItem Header="Góc trên trái (Top-Left)" ToggleType="CheckBox" IsChecked="{Binding IsPresetTopLeft}" Command="{Binding SelectDockPresetCommand}" CommandParameter="TopLeft" />
+          <Separator />
+          <MenuItem Header="Kéo thả tự do (Free Float)" ToggleType="CheckBox" IsChecked="{Binding IsPresetFreeFloat}" Command="{Binding SelectDockPresetCommand}" CommandParameter="FreeFloat" />
+          <MenuItem Header="Trải toàn chiều rộng khi ghim Top / Bottom Bar" ToggleType="CheckBox" IsChecked="{Binding FullWidthEdgeBar}" Command="{Binding ToggleFullWidthEdgeCommand}" />
+        </MenuItem>
+
+        <MenuItem Header="Bật / Tắt từng Module (chế độ ghép)">
+          <MenuItem Header="1. Multiband Waveform" ToggleType="CheckBox" IsChecked="{Binding ShowWaveform}" Command="{Binding ToggleModuleCommand}" CommandParameter="Waveform" />
+          <MenuItem Header="2. LUFS &amp; Peak Meter" ToggleType="CheckBox" IsChecked="{Binding ShowLufs}" Command="{Binding ToggleModuleCommand}" CommandParameter="Lufs" />
+          <MenuItem Header="3. Spectrogram" ToggleType="CheckBox" IsChecked="{Binding ShowSpectrogram}" Command="{Binding ToggleModuleCommand}" CommandParameter="Spectrogram" />
+          <MenuItem Header="4. Phase Wheel / Vectorscope" ToggleType="CheckBox" IsChecked="{Binding ShowVectorscope}" Command="{Binding ToggleModuleCommand}" CommandParameter="Vectorscope" />
+          <MenuItem Header="5. Oscilloscope" ToggleType="CheckBox" IsChecked="{Binding ShowOscilloscope}" Command="{Binding ToggleModuleCommand}" CommandParameter="Oscilloscope" />
+          <MenuItem Header="6. Spectrum Analyzer" ToggleType="CheckBox" IsChecked="{Binding ShowSpectrum}" Command="{Binding ToggleModuleCommand}" CommandParameter="Spectrum" />
+          <Separator />
+          <MenuItem Header="Đặt lại tỉ lệ chiều rộng các cột" Command="{Binding ResetColumnProportionsCommand}" />
+        </MenuItem>
+
+        <MenuItem Header="Độ trong suốt (Opacity)">
+          <MenuItem Header="100% (OLED Đen đặc)" ToggleType="CheckBox" IsChecked="{Binding IsOpacity100}" Command="{Binding SetOpacityCommand}" CommandParameter="1.0" />
+          <MenuItem Header="90%" ToggleType="CheckBox" IsChecked="{Binding IsOpacity90}" Command="{Binding SetOpacityCommand}" CommandParameter="0.9" />
+          <MenuItem Header="80%" ToggleType="CheckBox" IsChecked="{Binding IsOpacity80}" Command="{Binding SetOpacityCommand}" CommandParameter="0.8" />
+          <MenuItem Header="70%" ToggleType="CheckBox" IsChecked="{Binding IsOpacity70}" Command="{Binding SetOpacityCommand}" CommandParameter="0.7" />
+        </MenuItem>
+
+        <Separator />
+        <MenuItem Header="Luôn nổi trên cửa sổ khác (Always on Top)" ToggleType="CheckBox" IsChecked="{Binding AlwaysOnTop}" Command="{Binding ToggleTopmostCommand}" />
+        <MenuItem Header="Tự ẩn cửa sổ Studio chính khi dùng Mini Bar" ToggleType="CheckBox" IsChecked="{Binding HideMainWindowInMiniMode}" Command="{Binding ToggleHideMainWindowCommand}" />
+        <MenuItem Header="Tự bật Live System Audio nếu chưa mở file" ToggleType="CheckBox" IsChecked="{Binding AutoEnableLoopbackIfIdle}" Command="{Binding ToggleAutoLoopbackCommand}" />
+        <Separator />
+        <MenuItem Header="Đặt lại bố cục mặc định" Command="{Binding ResetDefaultLayoutCommand}" />
+        <MenuItem Header="Reset LUFS / Clip" Command="{Binding ResetMetersCommand}" />
+        <MenuItem Header="Thoát hẳn VexalDSP" Command="{Binding ExitApplicationCommand}" />
+      </ContextMenu>
+    </Border.ContextMenu>
+
+    <Panel>
+      <!-- ==================== 1. RESIZABLE 6-IN-1 / SINGLE-FOCUS MINIMETERS GRID ==================== -->
+      <Grid x:Name="MetersGrid" Margin="1,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="4.50*" />
+          <ColumnDefinition Width="4" />
+          <ColumnDefinition Width="0.72*" />
+          <ColumnDefinition Width="4" />
+          <ColumnDefinition Width="0.95*" />
+          <ColumnDefinition Width="4" />
+          <ColumnDefinition Width="1.15*" />
+          <ColumnDefinition Width="4" />
+          <ColumnDefinition Width="1.08*" />
+          <ColumnDefinition Width="4" />
+          <ColumnDefinition Width="1.60*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 1. Multiband Scrolling Stereo Waveform -->
+        <ctrl:MultibandWaveformControl Grid.Column="0"
+                                       IsVisible="{Binding EffectiveShowWaveform}"
+                                       AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                       IsFrozen="{Binding Root.TestLab.IsFrozen}"
+                                       ColorMode="{Binding Root.TestLab.WaveColorMode}"
+                                       IsStereoSplit="{Binding Root.TestLab.WaveStereoSplit}" />
+
+        <GridSplitter x:Name="Split0" Grid.Column="1" Classes="mini-split" />
+
+        <!-- 2. Vertical Stereo Peak/RMS + LUFS Pill -->
+        <ctrl:CompactLufsBarControl Grid.Column="2"
+                                    IsVisible="{Binding EffectiveShowLufs}"
+                                    IsDockMode="{Binding CompactLufsStyle}"
+                                    AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                    IsFrozen="{Binding Root.TestLab.IsFrozen}"
+                                    LoudnessMode="{Binding Root.TestLab.LoudnessMode}" />
+
+        <GridSplitter x:Name="Split1" Grid.Column="3" Classes="mini-split" />
+
+        <!-- 3. Scrolling Spectrogram -->
+        <ctrl:ScrollingSpectrogramControl Grid.Column="4"
+                                          ZIndex="5"
+                                          IsVisible="{Binding EffectiveShowSpectrogram}"
+                                          AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                          IsFrozen="{Binding Root.TestLab.IsFrozen}"
+                                          ShowFrequencyGrid="{Binding ShowSpectrogramGrid}"
+                                          UseLogScale="{Binding UseLogSpectrogram}"
+                                          PaletteIndex="{Binding Root.TestLab.SpectrogramPaletteIndex}"
+                                          ToolTip.Tip="Di chuột đo tần số (Hz | Note ± Cents) • Click trái để ghim/bỏ ghim thanh đo" />
+
+        <GridSplitter x:Name="Split2" Grid.Column="5" Classes="mini-split" />
+
+        <!-- 4. Audition Phase Wheel / MiniMeters Lissajous Vectorscope -->
+        <ctrl:VectorscopeControl Grid.Column="6"
+                                 IsVisible="{Binding EffectiveShowVectorscope}"
+                                 IsMiniMetersStyle="{Binding UseMiniMetersVectorscope}"
+                                 AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                 IsFrozen="{Binding Root.TestLab.IsFrozen}"
+                                 DotMode="{Binding Root.TestLab.VectorDotMode}"
+                                 PersistenceFrames="{Binding Root.TestLab.VectorPersistenceFrames}" />
+
+        <GridSplitter x:Name="Split3" Grid.Column="7" Classes="mini-split" />
+
+        <!-- 5. Zero-Crossing Oscilloscope (Clickable MONO <-> STEREO L+R) -->
+        <ctrl:OscilloscopeControl Grid.Column="8"
+                                  IsVisible="{Binding EffectiveShowOscilloscope}"
+                                  ShowModeBadge="{Binding ShowOscBadge}"
+                                  AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                  IsFrozen="{Binding Root.TestLab.IsFrozen}"
+                                  StereoDualTrace="{Binding Root.TestLab.OscStereoDualTrace, Mode=TwoWay}"
+                                  ZoomFactor="{Binding Root.TestLab.OscZoomFactor}"
+                                  ToolTip.Tip="Click trực tiếp để luân phiên chuyển MONO ↔ STEREO (L+R)" />
+
+        <GridSplitter x:Name="Split4" Grid.Column="9" Classes="mini-split" />
+
+        <!-- 6. Spectrum Analyzer (Fully Customizable Theme, Style, Channel, Scale, Grid, Peak) -->
+        <ctrl:PitchSpectrumControl Grid.Column="10"
+                                   IsVisible="{Binding EffectiveShowSpectrum}"
+                                   AnalysisFrame="{Binding Root.LiveAnalysis}"
+                                   IsFrozen="{Binding Root.TestLab.IsFrozen}"
+                                   DrawStyle="{Binding SpectrumDrawStyle}"
+                                   ThemeIndex="{Binding SpectrumThemeIndex}"
+                                   ChannelMode="{Binding Root.TestLab.SpectrumChannelIndex}"
+                                   UseLinearScale="{Binding UseLinearSpectrum}"
+                                   ShowPeakHold="{Binding ShowSpectrumPeakHold}"
+                                   ShowGrid="{Binding ShowSpectrumGrid}"
+                                   IsCompactMode="{Binding CompactSpectrumMode}"
+                                   FloorDb="-96" />
+      </Grid>
+
+      <!-- ==================== 2. STEALTH HOVER CONTROL BAR (AUTO-FADES OUT) ==================== -->
+      <Border x:Name="HoverOverlay"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Top"
+              Margin="4,4,5,0"
+              Padding="4,3"
+              CornerRadius="6"
+              Background="#D8050810"
+              BorderBrush="#55384966"
+              BorderThickness="1"
+              Opacity="0"
+              IsHitTestVisible="False">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.16" />
+          </Transitions>
+        </Border.Transitions>
+
+        <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
+          <!-- Drag Handle Grip -->
+          <Border x:Name="DragGrip"
+                  Background="#99141C2B"
+                  BorderBrush="#33FFFFFF"
+                  BorderThickness="1"
+                  CornerRadius="4"
+                  Padding="5,2.5"
+                  Cursor="SizeAll"
+                  ToolTip.Tip="Kéo để di chuyển vị trí (tự hít cạnh/góc màn hình) • Double-click để mở lại Full Studio">
+            <ic:SymbolIcon Symbol="ReOrderDotsHorizontal" FontSize="11" Foreground="#94A3B8" />
+          </Border>
+
+          <!-- Source Switcher: LIVE vs FILE -->
+          <Button Classes="mini-pill"
+                  Classes.active-green="{Binding Root.TestLab.IsLiveSystemAudio}"
+                  Command="{Binding ToggleLiveSourceCommand}"
+                  ToolTip.Tip="Chuyển đổi nhanh giữa LIVE SYSTEM AUDIO và FILE A/B/C">
+            <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
+              <Ellipse Width="5.5" Height="5.5" Fill="#10B981" IsVisible="{Binding Root.TestLab.IsLiveSystemAudio}" />
+              <Ellipse Width="5.5" Height="5.5" Fill="#64748B" IsVisible="{Binding !Root.TestLab.IsLiveSystemAudio}" />
+              <TextBlock Text="LIVE" IsVisible="{Binding Root.TestLab.IsLiveSystemAudio}" />
+              <TextBlock Text="FILE" IsVisible="{Binding !Root.TestLab.IsLiveSystemAudio}" />
+            </StackPanel>
+          </Button>
+
+          <!-- Play / Pause when in File Mode -->
+          <Button Classes="mini-pill"
+                  IsVisible="{Binding !Root.TestLab.IsLiveSystemAudio}"
+                  Command="{Binding TogglePlayPauseCommand}"
+                  Padding="5,2.5"
+                  ToolTip.Tip="Phát / Tạm dừng file âm thanh">
+            <Panel>
+              <ic:SymbolIcon Symbol="Play" IconVariant="Filled" FontSize="10" IsVisible="{Binding !Root.IsPlaying}" />
+              <ic:SymbolIcon Symbol="Pause" IconVariant="Filled" FontSize="10" IsVisible="{Binding Root.IsPlaying}" />
+            </Panel>
+          </Button>
+
+          <!-- Per-Module Customize & Single-Focus Flyout Button -->
+          <Button x:Name="CustomizeButton"
+                  Classes="mini-pill"
+                  Classes.active-cyan="{Binding IsSingleModuleMode}"
+                  ToolTip.Tip="Tùy chỉnh chi tiết từng mục (Waveform, LUFS, Spectrogram, Phase Wheel, Oscilloscope, Spectrum) hoặc chọn chỉ xem 1 mục">
+            <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
+              <ic:SymbolIcon Symbol="Options" FontSize="10.5" Foreground="#22D3EE" />
+              <TextBlock Text="{Binding FocusModeBadgeLabel}" />
+            </StackPanel>
+
+            <Button.Flyout>
+              <Flyout Placement="TopEdgeAlignedRight">
+                <Border Width="420"
+                        MaxHeight="490"
+                        Background="#F20B0F1A"
+                        BorderBrush="#FF2D3852"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="8">
+                      <!-- Flyout Header -->
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="1">
+                          <TextBlock Text="TÙY CHỈNH MINI BAR — TỪNG MỤC" FontSize="11" FontWeight="Bold" LetterSpacing="0.8" Foreground="#F1F5F9" />
+                          <TextBlock Text="Chọn xem riêng 1 mục hoặc chỉnh thông số từng đồng hồ đo (kéo ranh giới giữa các mục để chỉnh độ rộng)" FontSize="9.2" Foreground="#94A3B8" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Classes="mini-pill"
+                                Command="{Binding ResetDefaultLayoutCommand}"
+                                VerticalAlignment="Top"
+                                Content="RESET"
+                                ToolTip.Tip="Khôi phục toàn bộ cài đặt mặc định của Mini Bar" />
+                      </Grid>
+
+                      <!-- Quick Focus Selector: 6-IN-1 vs Single Module Corner Widget -->
+                      <Border Background="#0E1422" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="7,6">
+                        <StackPanel Spacing="5">
+                          <TextBlock Text="CHẾ ĐỘ XEM NHANH (6-IN-1 HOẶC CHỈ XEM 1 MỤC Ở GÓC)" FontSize="8.8" FontWeight="Bold" LetterSpacing="0.6" Foreground="#38BDF8" />
+                          <WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
+                            <Button Classes="mini-pill" Classes.active-violet="{Binding IsFocusAll}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="-1" Content="6-IN-1 BAR" />
+                            <Button Classes="mini-pill" Classes.active-cyan="{Binding IsFocusWave}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="0" Content="WAVE" />
+                            <Button Classes="mini-pill" Classes.active-cyan="{Binding IsFocusLufs}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="1" Content="LUFS" />
+                            <Button Classes="mini-pill" Classes.active-cyan="{Binding IsFocusSpec}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="2" Content="SPEC" />
+                            <Button Classes="mini-pill" Classes.active-cyan="{Binding IsFocusPhase}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="3" Content="PHASE WHEEL" />
+                            <Button Classes="mini-pill" Classes.active-cyan="{Binding IsFocusOsc}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="4" Content="OSC" />
+                            <Button Classes="mini-pill" Classes.active-cyan="{Binding IsFocusSpectrum}" Command="{Binding SetFocusedModuleCommand}" CommandParameter="5" Content="SPECTRUM" />
+                          </WrapPanel>
+                        </StackPanel>
+                      </Border>
+
+                      <!-- 1. WAVEFORM -->
+                      <Border Background="#0E1422" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                          <CheckBox IsChecked="{Binding ShowWaveform}" Content="1. WAVE" FontSize="10" FontWeight="Bold" MinHeight="22" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding Root.TestLab.WaveColorOptions}" SelectedIndex="{Binding Root.TestLab.WaveColorMode}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                          <ToggleButton Grid.Column="2" Classes="hw-toggle cyan" IsChecked="{Binding Root.TestLab.WaveStereoSplit}" Padding="7,2.5" FontSize="9.5" Content="L/R" ToolTip.Tip="Tách kênh Stereo L/R hoặc gộp Mono" />
+                        </Grid>
+                      </Border>
+
+                      <!-- 2. LUFS & PEAK -->
+                      <Border Background="#0E1422" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                          <CheckBox IsChecked="{Binding ShowLufs}" Content="2. LUFS" FontSize="10" FontWeight="Bold" MinHeight="22" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding Root.TestLab.LoudnessModeOptions}" SelectedIndex="{Binding Root.TestLab.LoudnessMode}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                          <ToggleButton Grid.Column="2" Classes="hw-toggle cyan" IsChecked="{Binding CompactLufsStyle}" Padding="7,2.5" FontSize="9.5" Content="GỌN" ToolTip.Tip="BẬT: Chỉ hiện 2 cột L/R + số LUFS gọn. TẮT: Hiện thêm True Peak (TP) &amp; thước dB" />
+                        </Grid>
+                      </Border>
+
+                      <!-- 3. SPECTROGRAM -->
+                      <Border Background="#0E1422" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                          <CheckBox IsChecked="{Binding ShowSpectrogram}" Content="3. SPEC" FontSize="10" FontWeight="Bold" MinHeight="22" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding Root.TestLab.PaletteOptions}" SelectedIndex="{Binding Root.TestLab.SpectrogramPaletteIndex}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                          <ToggleButton Grid.Column="2" Classes="hw-toggle cyan" IsChecked="{Binding ShowSpectrogramGrid}" Padding="6,2.5" FontSize="9.5" Content="GRID" />
+                          <ToggleButton Grid.Column="3" Classes="hw-toggle" IsChecked="{Binding UseLogSpectrogram}" Padding="6,2.5" FontSize="9.5" Content="LOG" />
+                        </Grid>
+                      </Border>
+
+                      <!-- 4. PHASE WHEEL / VECTORSCOPE -->
+                      <Border Background="#0E1422" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                        <StackPanel Spacing="5">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <CheckBox IsChecked="{Binding ShowVectorscope}" Content="4. PHASE" FontSize="10" FontWeight="Bold" MinHeight="22" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding VectorStyleOptions}" SelectedIndex="{Binding VectorStyleIndex}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                          </Grid>
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <ToggleButton Classes="hw-toggle" IsChecked="{Binding Root.TestLab.VectorDotMode}" Padding="8,2.5" FontSize="9.5" Content="DOTS" ToolTip.Tip="Hiển thị dạng chấm phát sáng thay vì đường cong Phase Wheel" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Root.TestLab.PersistenceOptions}" SelectedIndex="{Binding Root.TestLab.PersistenceIndex}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+
+                      <!-- 5. OSCILLOSCOPE -->
+                      <Border Background="#0E1422" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+                          <CheckBox IsChecked="{Binding ShowOscilloscope}" Content="5. OSC" FontSize="10" FontWeight="Bold" MinHeight="22" VerticalAlignment="Center" />
+                          <ToggleButton Grid.Column="1" Classes="hw-toggle cyan" IsChecked="{Binding Root.TestLab.OscStereoDualTrace}" Padding="6,2.5" FontSize="9.5" Content="L+R" ToolTip.Tip="BẬT: Stereo L+R hai màu | TẮT: Mono" />
+                          <ComboBox Grid.Column="2" ItemsSource="{Binding Root.TestLab.OscZoomOptions}" SelectedIndex="{Binding Root.TestLab.OscZoomIndex}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                          <ToggleButton Grid.Column="3" Classes="hw-toggle" IsChecked="{Binding ShowOscBadge}" Padding="6,2.5" FontSize="9.5" Content="NHÃN" ToolTip.Tip="Hiện/ẩn nhãn MONO / STEREO L+R ở góc trái" />
+                        </Grid>
+                      </Border>
+
+                      <!-- 6. SPECTRUM (RTA) -->
+                      <Border Background="#0E1422" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                        <StackPanel Spacing="5">
+                          <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="6">
+                            <CheckBox IsChecked="{Binding ShowSpectrum}" Content="6. RTA" FontSize="10" FontWeight="Bold" MinHeight="22" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding SpectrumThemeOptions}" SelectedIndex="{Binding SpectrumThemeIndex}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                            <ComboBox Grid.Column="2" ItemsSource="{Binding SpectrumDrawStyleOptions}" SelectedIndex="{Binding SpectrumDrawStyle}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                          </Grid>
+                          <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                            <ComboBox Grid.Column="0" ItemsSource="{Binding Root.TestLab.SpectrumChannelOptions}" SelectedIndex="{Binding Root.TestLab.SpectrumChannelIndex}" MinHeight="25" FontSize="10" HorizontalAlignment="Stretch" />
+                            <ToggleButton Grid.Column="1" Classes="hw-toggle cyan" IsChecked="{Binding UseLogSpectrum}" Padding="6,2.5" FontSize="9.5" Content="LOG" ToolTip.Tip="BẬT: Logarithmic 20Hz-24kHz | TẮT: Linear 0-24kHz" />
+                            <ToggleButton Grid.Column="2" Classes="hw-toggle cyan" IsChecked="{Binding ShowSpectrumGrid}" Padding="6,2.5" FontSize="9.5" Content="GRID" />
+                            <ToggleButton Grid.Column="3" Classes="hw-toggle amber" IsChecked="{Binding ShowSpectrumPeakHold}" Padding="6,2.5" FontSize="9.5" Content="PEAK" />
+                            <ToggleButton Grid.Column="4" Classes="hw-toggle" IsChecked="{Binding CompactSpectrumMode}" Padding="6,2.5" FontSize="9.5" Content="GỌN" ToolTip.Tip="TẮT để hiện đầy đủ trục số dB / Hz xung quanh biểu đồ" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </ScrollViewer>
+                </Border>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+
+          <!-- Quick Dock Corner / Edge Preset Cycler -->
+          <Button Classes="mini-pill"
+                  Command="{Binding CycleDockPresetCommand}"
+                  ToolTip.Tip="Đổi nhanh vị trí góc / cạnh màn hình (chuột phải để chọn chi tiết)">
+            <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
+              <ic:SymbolIcon Symbol="PanelBottom" FontSize="10.5" Foreground="#38BDF8" />
+              <TextBlock Text="{Binding DockPresetShortLabel}" />
+            </StackPanel>
+          </Button>
+
+          <!-- Freeze Scope -->
+          <Button Classes="mini-pill"
+                  Classes.active-amber="{Binding Root.TestLab.IsFrozen}"
+                  Command="{Binding ToggleFreezeCommand}"
+                  Padding="5,2.5"
+                  ToolTip.Tip="Đóng băng / Tiếp tục đồng hồ đo">
+            <ic:SymbolIcon Symbol="WeatherSnowflake" FontSize="10.5" />
+          </Button>
+
+          <!-- Always on Top Toggle -->
+          <Button Classes="mini-pill"
+                  Classes.active-green="{Binding AlwaysOnTop}"
+                  Command="{Binding ToggleTopmostCommand}"
+                  Padding="5,2.5"
+                  ToolTip.Tip="Ghim luôn nổi trên các cửa sổ khác (Always on Top)">
+            <ic:SymbolIcon Symbol="Pin" FontSize="10.5" />
+          </Button>
+
+          <!-- Return to Full Studio Mode -->
+          <Button Classes="mini-pill active-violet"
+                  Command="{Binding RestoreFullStudioCommand}"
+                  ToolTip.Tip="Mở rộng về giao diện VexalDSP Studio đầy đủ (Ctrl+Shift+M / Esc)">
+            <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
+              <ic:SymbolIcon Symbol="Maximize" FontSize="10.5" />
+              <TextBlock Text="STUDIO" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <!-- ==================== 3. INVISIBLE 4-EDGE & CORNER RESIZE GRIPS ==================== -->
+      <Border x:Name="ResizeTop" Height="4" VerticalAlignment="Top" HorizontalAlignment="Stretch" Background="Transparent" Cursor="TopSide" />
+      <Border x:Name="ResizeBottom" Height="4" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Background="Transparent" Cursor="BottomSide" />
+      <Border x:Name="ResizeLeft" Width="4" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="Transparent" Cursor="LeftSide" />
+      <Border x:Name="ResizeRight" Width="4" HorizontalAlignment="Right" VerticalAlignment="Stretch" Background="Transparent" Cursor="RightSide" />
+      <Border x:Name="ResizeTopLeft" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" />
+      <Border x:Name="ResizeTopRight" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" />
+      <Border x:Name="ResizeBottomLeft" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" />
+      <Border x:Name="ResizeBottomRight" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" />
+    </Panel>
+  </Border>
+</Window>

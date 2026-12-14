@@ -39,10 +39,10 @@ flowchart TB
 
     subgraph L2["2. Lõi Rust SIMD & DirectML Zero-GC (native_core/)"]
         direction LR
-        FFI["Cầu nối C-ABI\naudiosr_ffi.dll"]:::bridge
-        DSP["audiosr-dsp-core (AVX2+FMA)\n65K FFT • EBU R128 • 4× True Peak\nFIR X-Over • Live DSP <5ms\nClub/Stage IR • StemMixer 0ms"]:::rust
-        STEMS["audiosr-live-stems (DirectML)\n75% COLA STFT (<-120 dBFS)\nBand-SCNet + MDX-HQ3 (<60-148ms)\nPI Drift ASRC • Thermal Governor"]:::rust
-        PYO3["Cầu nối PyO3\naudiosr_native.pyd"]:::bridge
+        FFI["Cầu nối C-ABI\nvexaldsp_ffi.dll"]:::bridge
+        DSP["vexaldsp-dsp-core (AVX2+FMA)\n65K FFT • EBU R128 • 4× True Peak\nFIR X-Over • Live DSP <5ms\nClub/Stage IR • StemMixer 0ms"]:::rust
+        STEMS["vexaldsp-live-stems (DirectML)\n75% COLA STFT (<-120 dBFS)\nBand-SCNet + MDX-HQ3 (<60-148ms)\nPI Drift ASRC • Thermal Governor"]:::rust
+        PYO3["Cầu nối PyO3\nvexaldsp_native.pyd"]:::bridge
     end
 
     subgraph L3["3. Sidecar Suy Luận AI Dual-GPU — Python 3.9 FastAPI (ai_sidecar/)"]
@@ -98,8 +98,8 @@ flowchart TB
 ```text
 VexalDSP/
 ├── desktop_app/                          # Ứng dụng Desktop C# / .NET 10 / Avalonia 12
-│   ├── AudioSR.Studio.sln
-│   └── AudioSR.Studio/
+│   ├── VexalDSP.Studio.sln
+│   └── VexalDSP.Studio/
 │       ├── Controls/                     # Các bộ đồng hồ OLED 60 FPS & MiniMeters scopes
 │       ├── Interop/                      # Rust FFI P/Invoke & Windows JobObject
 │       ├── Models/                       # DTOs, AudioAnalysisFrame, MiniBarSettings
@@ -111,10 +111,10 @@ VexalDSP/
 ├── native_core/                          # Lõi Rust SIMD DSP & Suy luận DirectML hợp nhất
 │   ├── Cargo.toml
 │   ├── crates/
-│   │   ├── audiosr-dsp-core/             # FFT, EBU R128, Mastering, Club Sim, StemMixerEngine
-│   │   ├── audiosr-live-stems/           # Động cơ tách Live Stems ONNX/DirectML độ trễ thấp
-│   │   ├── audiosr-ffi/                  # Thư viện C-ABI (audiosr_ffi.dll) cho C#
-│   │   └── audiosr-py/                   # Extension PyO3 (audiosr_native.pyd) cho Python
+│   │   ├── vexaldsp-dsp-core/             # FFT, EBU R128, Mastering, Club Sim, StemMixerEngine
+│   │   ├── vexaldsp-live-stems/           # Động cơ tách Live Stems ONNX/DirectML độ trễ thấp
+│   │   ├── vexaldsp-ffi/                  # Thư viện C-ABI (vexaldsp_ffi.dll) cho C#
+│   │   └── vexaldsp-py/                   # Extension PyO3 (vexaldsp_native.pyd) cho Python
 │   └── vendor/onnxruntime/win-x64/       # Thông tin phiên bản ONNX Runtime / DirectML
 │
 ├── ai_sidecar/                           # Python AI/DSP Sidecar (tái cấu trúc từ AudioSR)
@@ -202,7 +202,7 @@ Phân hệ `ai_sidecar/` trong dự án này kế thừa từ mã nguồn chính
 **Tóm tắt các điểm sửa đổi & tái cấu trúc trong VexalDSP**:
 - Đổi tên và tổ chức lại `versatile_audio_super_resolution-main/` thành [`ai_sidecar/`](ai_sidecar/), lược bỏ các script demo Replicate/CLI thừa nhưng vẫn lưu giữ đầy đủ `LICENSE` và tài liệu gốc (`UPSTREAM_README.md`).
 - Tái kiến trúc tầng suy luận thành **FastAPI + WebSocket Dual-GPU Sidecar** chạy cục bộ (`server.py`), bổ sung cơ chế điều phối song song NVIDIA CUDA + Intel iGPU OpenVINO và giải phóng VRAM chủ động.
-- Mở rộng thêm **Hybrid Spectral Fusion**, chuỗi Mastering theo thể loại EDM/Club, kiểm chuẩn âm học **Club/Stage QC**, tách Stem Progressive / cắt Sample Pack, và kết nối trực tiếp lõi Rust PyO3 (`audiosr_native.pyd`).
+- Mở rộng thêm **Hybrid Spectral Fusion**, chuỗi Mastering theo thể loại EDM/Club, kiểm chuẩn âm học **Club/Stage QC**, tách Stem Progressive / cắt Sample Pack, và kết nối trực tiếp lõi Rust PyO3 (`vexaldsp_native.pyd`).
 - Xây dựng mới hoàn toàn giao diện **C# Avalonia 12 Studio**, chế độ cửa sổ nổi **MiniMeters Dock Mode (`MINI BAR`)** và lõi **Rust AVX2+FMA / DirectML** (`desktop_app/` và `native_core/`).
 
 ### Trích dẫn học thuật (Citation)

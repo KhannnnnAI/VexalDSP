@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VexalDSP.Studio.ViewModels"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="VexalDSP.Studio.Views.EngineConsoleView"
+             x:DataType="vm:EngineConsoleViewModel">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="10">
+
+    <!-- Hardware Diagnostics Rack -->
+    <Border Grid.Row="0" Classes="studio-rack">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ic:SymbolIcon Symbol="WindowConsole" IconVariant="Filled" FontSize="15" Foreground="{DynamicResource StudioAmberBrush}" />
+            <TextBlock Text="PYTHON AI/DSP SIDECAR — HARDWARE &amp; VRAM ENGINE ROOM" Classes="rack-header" FontSize="10.5" Foreground="{DynamicResource StudioTextPrimaryBrush}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Classes="hw-btn" Command="{Binding RefreshHealthCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="13" />
+                <TextBlock Text="REFRESH" />
+              </StackPanel>
+            </Button>
+            <Button Classes="hw-btn" Command="{Binding ReleaseVramFullCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ic:SymbolIcon Symbol="Broom" FontSize="13" Foreground="{DynamicResource StudioAmberBrush}" />
+                <TextBlock Text="FLUSH VRAM + RAM" />
+              </StackPanel>
+            </Button>
+            <Button Classes="violet-cta" Command="{Binding RestartSidecarCommand}" IsEnabled="{Binding !IsRestarting}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ic:SymbolIcon Symbol="ArrowSync" FontSize="13" />
+                <TextBlock Text="RESTART SIDECAR" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+          <Border Grid.Column="0" Classes="lcd-display" Padding="10,7">
+            <StackPanel Spacing="2">
+              <TextBlock Text="CUDA GPU" Classes="rack-header" FontSize="8.5" />
+              <TextBlock Text="{Binding CudaDevice}" Classes="mono-val" Foreground="{DynamicResource StudioGreenBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="1" Classes="lcd-display" Padding="10,7">
+            <StackPanel Spacing="2">
+              <TextBlock Text="INTEL iGPU (OPENVINO)" Classes="rack-header" FontSize="8.5" />
+              <TextBlock Text="{Binding IgpuDevice}" Classes="mono-val" Foreground="{DynamicResource StudioCyanBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="lcd-display" Padding="10,7">
+            <StackPanel Spacing="2">
+              <TextBlock Text="VRAM ALLOC / RES / TOTAL" Classes="rack-header" FontSize="8.5" />
+              <TextBlock Classes="mono-val" Foreground="{DynamicResource StudioAmberBrush}">
+                <Run Text="{Binding VramAllocatedText}" />
+                <Run Text=" / " />
+                <Run Text="{Binding VramReservedText}" />
+                <Run Text=" / " />
+                <Run Text="{Binding VramTotalText}" />
+              </TextBlock>
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="3" Classes="lcd-display" Padding="10,7">
+            <StackPanel Spacing="2">
+              <TextBlock Text="LOCAL ENDPOINT" Classes="rack-header" FontSize="8.5" />
+              <TextBlock Text="{Binding EndpointUrl}" Classes="mono-val" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Live Terminal Stream -->
+    <Border Grid.Row="1" Classes="studio-rack">
+      <Grid RowDefinitions="Auto,*" RowSpacing="8">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+            <ic:SymbolIcon Symbol="Code" FontSize="14" Foreground="{DynamicResource StudioCyanBrush}" />
+            <TextBlock Text="LIVE PYTHON SIDECAR STREAM (STDOUT / STDERR)" Classes="rack-header" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Classes="hw-btn" Command="{Binding OpenOutputDirCommand}" Content="OUTPUT DIR" />
+            <Button Classes="hw-btn" Click="OnCopyLogsClick" Content="COPY LOGS" />
+            <Button Classes="hw-btn" Command="{Binding ClearLogViewCommand}" Content="CLEAR" />
+          </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1" Classes="oled-scope" Padding="6">
+          <ListBox ItemsSource="{Binding LogLines}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   FontFamily="{StaticResource StudioFontMono}"
+                   FontSize="11"
+                   Foreground="#CBD5E1">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="2,1" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

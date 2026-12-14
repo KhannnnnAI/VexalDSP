@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/audiosr-dsp-core",
-    "crates/audiosr-live-stems",
-    "crates/audiosr-py",
-    "crates/audiosr-ffi",
+    "crates/vexaldsp-dsp-core",
+    "crates/vexaldsp-live-stems",
+    "crates/vexaldsp-py",
+    "crates/vexaldsp-ffi",
 ]
 
 [workspace.package]
