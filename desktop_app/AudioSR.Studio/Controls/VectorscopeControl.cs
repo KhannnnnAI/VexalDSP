@@ -31,6 +31,9 @@ public sealed class VectorscopeControl : Control
     public static readonly StyledProperty<int> PersistenceFramesProperty =
         AvaloniaProperty.Register<VectorscopeControl, int>(nameof(PersistenceFrames), 5);
 
+    public static readonly StyledProperty<bool> IsMiniMetersStyleProperty =
+        AvaloniaProperty.Register<VectorscopeControl, bool>(nameof(IsMiniMetersStyle), false);
+
     private const int AngularBins = 72; // 5 degrees per sector around 360°
     private readonly float[] _binRaw = new float[AngularBins];
     private readonly float[] _binSmoothed = new float[AngularBins];
@@ -74,17 +77,18 @@ public sealed class VectorscopeControl : Control
     static VectorscopeControl()
     {
         AnalysisFrameProperty.Changed.AddClassHandler<VectorscopeControl>((c, e) => c.OnFrame(e.NewValue as AudioAnalysisFrame));
-        AffectsRender<VectorscopeControl>(DotModeProperty, PersistenceFramesProperty);
+        AffectsRender<VectorscopeControl>(DotModeProperty, PersistenceFramesProperty, IsMiniMetersStyleProperty);
     }
 
     public AudioAnalysisFrame? AnalysisFrame { get => GetValue(AnalysisFrameProperty); set => SetValue(AnalysisFrameProperty, value); }
     public bool IsFrozen { get => GetValue(IsFrozenProperty); set => SetValue(IsFrozenProperty, value); }
     public bool DotMode { get => GetValue(DotModeProperty); set => SetValue(DotModeProperty, value); }
     public int PersistenceFrames { get => GetValue(PersistenceFramesProperty); set => SetValue(PersistenceFramesProperty, value); }
+    public bool IsMiniMetersStyle { get => GetValue(IsMiniMetersStyleProperty); set => SetValue(IsMiniMetersStyleProperty, value); }
 
     private void OnFrame(AudioAnalysisFrame? f)
     {
-        if (IsFrozen || f is null) return;
+        if (IsFrozen || f is null || !IsEffectivelyVisible) return;
 
         _isActive = f.IsActive;
         float decay = PersistenceFrames switch
@@ -176,6 +180,12 @@ public sealed class VectorscopeControl : Control
         // Pure OLED black canvas
         ctx.DrawRectangle(Brushes.Black, null, new Rect(0, 0, w, h));
 
+        if (IsMiniMetersStyle)
+        {
+            RenderMiniMetersLissajous(ctx, w, h);
+            return;
+        }
+
         bool showRulers = w >= 250 && h >= 200;
         double rightRulerW = showRulers ? 28.0 : 0.0;
         double bottomRulerH = showRulers ? 18.0 : 0.0;
@@ -196,13 +206,14 @@ public sealed class VectorscopeControl : Control
         using (ctx.PushClip(plot))
         {
             // 1. Perfectly circular concentric green radar rings (rx == ry == ringR)
-            // Draw rings at 0.1..1.0 and continue smoothly into corners for authentic Audition Phase Wheel depth
+            // Keep authentic 10 concentric green rings (matching Audition Phase Wheel screenshot) unless ultra-tiny
             double cornerDist = Math.Sqrt((plot.Width * 0.5) * (plot.Width * 0.5) + (plot.Height * 0.5) * (plot.Height * 0.5));
-            int maxRings = Math.Clamp((int)Math.Ceiling((cornerDist / r) * 10.0), 10, 18);
+            int ringsPerUnit = r < 26 ? 6 : 10;
+            int maxRings = Math.Clamp((int)Math.Ceiling((cornerDist / r) * ringsPerUnit), ringsPerUnit, 18);
             for (int k = 1; k <= maxRings; k++)
             {
-                double ringR = r * (k / 10.0);
-                ctx.DrawEllipse(null, k == 10 ? RadarOuterRingPen : RadarRingPen, new Point(cx, cy), ringR, ringR);
+                double ringR = r * (k / (double)ringsPerUnit);
+                ctx.DrawEllipse(null, k == ringsPerUnit ? RadarOuterRingPen : RadarRingPen, new Point(cx, cy), ringR, ringR);
             }
 
             // 2. Crisp red horizontal & vertical axes
@@ -210,11 +221,12 @@ public sealed class VectorscopeControl : Control
             ctx.DrawLine(AxisRedPen, new Point(plot.Left, cy), new Point(plot.Right, cy));
 
             // 3. Red cardinal labels (Mono / Inverse / Left / Right)
-            double lblSize = showRulers ? 10.2 : (r >= 68 ? 8.8 : 7.8);
-            DrawRedLabel(ctx, "Mono", cx, plot.Top + 2, lblSize, centerH: true);
-            DrawRedLabel(ctx, "Inverse", cx, plot.Bottom - lblSize - 5, lblSize, centerH: true);
-            DrawRedLabel(ctx, "Left", plot.Left + 4, cy - lblSize - 4, lblSize, centerH: false);
-            DrawRedLabelRight(ctx, "Right", plot.Right - 4, cy - lblSize - 4, lblSize);
+            double lblSize = showRulers ? 10.2 : (r >= 68 ? 9.0 : (r >= 42 ? 8.0 : 7.0));
+            double vPad = r < 42 ? 1.5 : 2.5;
+            DrawRedLabel(ctx, "Mono", cx, plot.Top + vPad, lblSize, centerH: true);
+            DrawRedLabel(ctx, "Inverse", cx, plot.Bottom - lblSize - (r < 42 ? 3.5 : 5.0), lblSize, centerH: true);
+            DrawRedLabel(ctx, "Left", plot.Left + (r < 42 ? 2.5 : 4.0), cy - lblSize - (r < 42 ? 2.5 : 4.0), lblSize, centerH: false);
+            DrawRedLabelRight(ctx, "Right", plot.Right - (r < 42 ? 2.5 : 4.0), cy - lblSize - (r < 42 ? 2.5 : 4.0), lblSize);
 
             // 4. Signal Visualization: Smooth White Phase Wheel Curve OR Polar Phosphor Dots
             if (DotMode)
@@ -229,7 +241,7 @@ public sealed class VectorscopeControl : Control
             // 5. Glowing 3D Emerald-Green Center-of-Gravity Orb
             double ox = cx + _orbX * r;
             double oy = cy - _orbY * r;
-            double orbR = showRulers ? 5.8 : (r >= 68 ? 4.6 : 3.8);
+            double orbR = showRulers ? 5.8 : (r >= 68 ? 4.8 : (r >= 42 ? 4.0 : 3.3));
             if (_isActive || (Math.Abs(_orbX) + Math.Abs(_orbY) > 0.01f))
             {
                 ctx.DrawEllipse(OrbHaloBrush, null, new Point(ox, oy), orbR * 1.75, orbR * 1.75);
@@ -284,6 +296,41 @@ public sealed class VectorscopeControl : Control
 
         ctx.DrawGeometry(null, WheelGlowPen, geo);
         ctx.DrawGeometry(null, WheelLinePen, geo);
+    }
+
+    private void RenderMiniMetersLissajous(DrawingContext ctx, double w, double h)
+    {
+        double pad = 2.0;
+        double cx = w * 0.5;
+        double cy = h * 0.5;
+        double rx = Math.Max(8.0, (Math.Min(w, h) * 0.5) - pad);
+        double ry = Math.Max(8.0, (h * 0.5) - pad);
+
+        int age = 0;
+        int total = _trails.Count;
+        foreach (var (arrL, arrR) in _trails)
+        {
+            age++;
+            double ratio = age / (double)Math.Max(1, total);
+            byte alpha = (byte)Math.Clamp((int)(42 + ratio * 208), 35, 250);
+            var dotBrush = new SolidColorBrush(Color.FromArgb(alpha, 186, 212, 245));
+            double sz = age == total ? 1.85 : 1.35;
+            int n = Math.Min(arrL.Length, arrR.Length);
+
+            for (int i = 0; i < n; i++)
+            {
+                float l = arrL[i];
+                float rv = arrR[i];
+                if (MathF.Abs(l) + MathF.Abs(rv) < 0.002f) continue;
+
+                // Rotated 45° stereo Lissajous: Mid = vertical axis, Side = horizontal axis
+                double mid = (l + rv) * 0.70710678;
+                double side = (rv - l) * 0.70710678;
+                double x = cx + Math.Clamp(side, -1.0, 1.0) * rx;
+                double y = cy - Math.Clamp(mid, -1.0, 1.0) * ry;
+                ctx.DrawRectangle(dotBrush, null, new Rect(x - sz * 0.5, y - sz * 0.5, sz, sz));
+            }
+        }
     }
 
     private void RenderPolarDots(DrawingContext ctx, double cx, double cy, double r)

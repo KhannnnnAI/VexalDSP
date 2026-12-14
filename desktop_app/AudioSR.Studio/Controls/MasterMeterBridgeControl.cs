@@ -95,6 +95,7 @@ public sealed class MasterMeterBridgeControl : Control
 
     private void OnFrame(AudioAnalysisFrame? f)
     {
+        if (!IsEffectivelyVisible) return;
         if (f is not null && f.IsActive)
         {
             float ph = Math.Clamp(f.PhaseCorrelation, -1f, 1f);

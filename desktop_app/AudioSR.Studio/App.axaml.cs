@@ -26,6 +26,7 @@ public partial class App : Application
             {
                 DataContext = _mainVm,
             };
+            desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
             desktop.MainWindow = win;
 
             void CleanupAll()

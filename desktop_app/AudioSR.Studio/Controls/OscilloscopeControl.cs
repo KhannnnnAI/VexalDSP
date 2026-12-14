@@ -30,6 +30,9 @@ public sealed class OscilloscopeControl : Control
     public static readonly StyledProperty<int> ZoomFactorProperty =
         AvaloniaProperty.Register<OscilloscopeControl, int>(nameof(ZoomFactor), 1); // 1, 2, or 4
 
+    public static readonly StyledProperty<bool> ShowModeBadgeProperty =
+        AvaloniaProperty.Register<OscilloscopeControl, bool>(nameof(ShowModeBadge), true);
+
     private float[] _mono = new float[512];
     private float[] _left = new float[512];
     private float[] _right = new float[512];
@@ -57,7 +60,7 @@ public sealed class OscilloscopeControl : Control
     static OscilloscopeControl()
     {
         AnalysisFrameProperty.Changed.AddClassHandler<OscilloscopeControl>((c, e) => c.OnFrame(e.NewValue as AudioAnalysisFrame));
-        AffectsRender<OscilloscopeControl>(StereoDualTraceProperty, ZoomFactorProperty);
+        AffectsRender<OscilloscopeControl>(StereoDualTraceProperty, ZoomFactorProperty, ShowModeBadgeProperty);
     }
 
     public OscilloscopeControl()
@@ -79,10 +82,11 @@ public sealed class OscilloscopeControl : Control
     public bool IsFrozen { get => GetValue(IsFrozenProperty); set => SetValue(IsFrozenProperty, value); }
     public bool StereoDualTrace { get => GetValue(StereoDualTraceProperty); set => SetValue(StereoDualTraceProperty, value); }
     public int ZoomFactor { get => GetValue(ZoomFactorProperty); set => SetValue(ZoomFactorProperty, value); }
+    public bool ShowModeBadge { get => GetValue(ShowModeBadgeProperty); set => SetValue(ShowModeBadgeProperty, value); }
 
     private void OnFrame(AudioAnalysisFrame? f)
     {
-        if (IsFrozen || f is null) return;
+        if (IsFrozen || f is null || !IsEffectivelyVisible) return;
         if (f.OscSamples.Length > 4)
         {
             _mono = f.OscSamples;
@@ -118,10 +122,16 @@ public sealed class OscilloscopeControl : Control
         }
 
         // Compact clickable mode badge (top-left) showing MONO vs STEREO L+R
-        string badgeTxt = StereoDualTrace ? "STEREO L+R" : "MONO";
-        var ft = new FormattedText(badgeTxt, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTiny, 8.2, StereoDualTrace ? BadgeStereoFg : BadgeMonoFg);
-        ctx.DrawRectangle(BadgeBg, null, new Rect(4, 3, ft.Width + 8, ft.Height + 3), 3, 3);
-        ctx.DrawText(ft, new Point(8, 4.5));
+        if (ShowModeBadge)
+        {
+            string badgeTxt = StereoDualTrace ? "STEREO L+R" : "MONO";
+            double bFont = h < 95 ? 7.3 : 8.2;
+            var ft = new FormattedText(badgeTxt, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTiny, bFont, StereoDualTrace ? BadgeStereoFg : BadgeMonoFg);
+            double bx = h < 95 ? 3 : 4;
+            double by = h < 95 ? 2 : 3;
+            ctx.DrawRectangle(BadgeBg, null, new Rect(bx, by, ft.Width + 7, ft.Height + 2.5), 3, 3);
+            ctx.DrawText(ft, new Point(bx + 3.5, by + 1.2));
+        }
     }
 
     private static void DrawTrace(DrawingContext ctx, float[] samples, int count, double w, double midY, double amp, Pen pen, IBrush? fill)

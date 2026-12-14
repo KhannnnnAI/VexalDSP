@@ -123,6 +123,17 @@
               <ic:SymbolIcon Symbol="FolderOpen" FontSize="12.5" Foreground="{DynamicResource StudioCyanBrush}" />
             </Button>
 
+            <Button Classes="seg-btn"
+                    Classes.active-cyan="{Binding IsMiniBarMode}"
+                    Command="{Binding ToggleMiniBarModeCommand}"
+                    Padding="8,4"
+                    ToolTip.Tip="Chuyển sang chế độ cửa sổ nổi MiniMeters ở góc / cạnh màn hình (Ctrl+Shift+M)">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <ic:SymbolIcon Symbol="PanelBottom" FontSize="12.5" Foreground="{DynamicResource StudioCyanBrush}" />
+                <TextBlock Text="MINI BAR" FontSize="10" FontWeight="Bold" />
+              </StackPanel>
+            </Button>
+
             <Border Width="1" Height="16" Background="{DynamicResource StudioBorderSubtleBrush}" Margin="2,0" />
 
             <!-- Custom Chromeless Window Buttons -->

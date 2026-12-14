@@ -9,9 +9,22 @@ namespace AudioSR.Studio.Views;
 
 public partial class MainWindow : Window
 {
+    private MiniMetersDockWindow? _miniBarWindow;
+    private MainWindowViewModel? _boundVm;
+
     public MainWindow()
     {
         InitializeComponent();
+
+        DataContextChanged += (_, _) => AttachMainViewModel(DataContext as MainWindowViewModel);
+        Closing += (_, _) =>
+        {
+            if (_miniBarWindow is not null)
+            {
+                _miniBarWindow.ForceCloseWindow();
+                _miniBarWindow = null;
+            }
+        };
 
         // Chromeless titlebar drag-to-move & double-click maximize
         TitleDragBar.PointerPressed += (_, e) =>
@@ -53,10 +66,18 @@ public partial class MainWindow : Window
                 await vm.HandleGlobalFileDropAsync(path);
         });
 
-        // DJ Live Stem Hotkeys (1-4 Mute/Unmute, Shift+1-4 Solo, 0 All On) in TAB TEST -> LIVE SYSTEM AUDIO
+        // Global Hotkeys: Ctrl+Shift+M toggles MiniMeters Dock Mode; 1-4 / 0 control DJ Live Stems in TAB TEST
         KeyDown += (_, e) =>
         {
             if (DataContext is not MainWindowViewModel vm) return;
+
+            if (e.Key == Key.M && e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                vm.ToggleMiniBarModeCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
             if (!vm.IsTabTestLab || !vm.TestLab.IsLiveSystemAudio || !vm.TestLab.IsLiveStemsEnabled) return;
             if (FocusManager?.GetFocusedElement() is TextBox) return;
 
@@ -96,4 +117,84 @@ public partial class MainWindow : Window
         => WindowState = WindowState == WindowState.Maximized
             ? WindowState.Normal
             : WindowState.Maximized;
+
+    private void AttachMainViewModel(MainWindowViewModel? vm)
+    {
+        if (_boundVm is not null)
+        {
+            _boundVm.MiniBarModeRequested -= OnMiniBarModeRequested;
+            _boundVm.ExitAppRequested -= OnExitAppRequested;
+            _boundVm.MiniBar.MainWindowVisibilityPolicyChanged -= OnMainWindowVisibilityPolicyChanged;
+        }
+
+        _boundVm = vm;
+        if (_boundVm is not null)
+        {
+            _boundVm.MiniBarModeRequested += OnMiniBarModeRequested;
+            _boundVm.ExitAppRequested += OnExitAppRequested;
+            _boundVm.MiniBar.MainWindowVisibilityPolicyChanged += OnMainWindowVisibilityPolicyChanged;
+        }
+    }
+
+    private void OnMiniBarModeRequested(bool enterMiniBar)
+    {
+        if (_boundVm is null) return;
+
+        if (enterMiniBar)
+        {
+            if (_miniBarWindow is null)
+            {
+                _miniBarWindow = new MiniMetersDockWindow
+                {
+                    DataContext = _boundVm.MiniBar,
+                };
+            }
+
+            if (!_miniBarWindow.IsVisible)
+                _miniBarWindow.Show();
+            _miniBarWindow.RefreshDockGeometry();
+            _miniBarWindow.Activate();
+
+            if (_boundVm.MiniBar.HideMainWindowInMiniMode)
+                Hide();
+        }
+        else
+        {
+            if (!IsVisible)
+                Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            Activate();
+
+            if (_miniBarWindow is not null && _miniBarWindow.IsVisible)
+                _miniBarWindow.Hide();
+        }
+    }
+
+    private void OnMainWindowVisibilityPolicyChanged(bool hideMainInMiniMode)
+    {
+        if (_boundVm is null || !_boundVm.IsMiniBarMode)
+            return;
+
+        if (hideMainInMiniMode)
+        {
+            Hide();
+        }
+        else
+        {
+            Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+        }
+    }
+
+    private void OnExitAppRequested()
+    {
+        if (_miniBarWindow is not null)
+        {
+            _miniBarWindow.ForceCloseWindow();
+            _miniBarWindow = null;
+        }
+        Close();
+    }
 }

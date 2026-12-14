@@ -24,6 +24,9 @@ public sealed class CompactLufsBarControl : Control
     public static readonly StyledProperty<int> LoudnessModeProperty =
         AvaloniaProperty.Register<CompactLufsBarControl, int>(nameof(LoudnessMode), 1); // 0=Short-Term, 1=Momentary (MiniMeters default), 2=Integrated
 
+    public static readonly StyledProperty<bool> IsDockModeProperty =
+        AvaloniaProperty.Register<CompactLufsBarControl, bool>(nameof(IsDockMode), false);
+
     private AudioAnalysisFrame _last = AudioAnalysisFrame.Empty;
 
     private static readonly Typeface MonoBold = new("Cascadia Mono, Consolas, monospace", FontStyle.Normal, FontWeight.Bold);
@@ -58,17 +61,19 @@ public sealed class CompactLufsBarControl : Control
     static CompactLufsBarControl()
     {
         AnalysisFrameProperty.Changed.AddClassHandler<CompactLufsBarControl>((c, e) => c.OnFrame(e.NewValue as AudioAnalysisFrame));
-        AffectsRender<CompactLufsBarControl>(LoudnessModeProperty);
+        AffectsRender<CompactLufsBarControl>(LoudnessModeProperty, IsDockModeProperty);
     }
 
     public AudioAnalysisFrame? AnalysisFrame { get => GetValue(AnalysisFrameProperty); set => SetValue(AnalysisFrameProperty, value); }
     public bool IsFrozen { get => GetValue(IsFrozenProperty); set => SetValue(IsFrozenProperty, value); }
     public int LoudnessMode { get => GetValue(LoudnessModeProperty); set => SetValue(LoudnessModeProperty, value); }
+    public bool IsDockMode { get => GetValue(IsDockModeProperty); set => SetValue(IsDockModeProperty, value); }
 
     private void OnFrame(AudioAnalysisFrame? f)
     {
         if (IsFrozen || f is null) return;
         _last = f;
+        if (!IsEffectivelyVisible) return;
         InvalidateVisual();
     }
 
@@ -80,16 +85,19 @@ public sealed class CompactLufsBarControl : Control
 
         ctx.DrawRectangle(Brushes.Black, null, new Rect(0, 0, w, h));
 
-        double padY = 6;
+        double padY = IsDockMode ? 2 : 6;
         double barH = Math.Max(14, h - padY * 2);
-        double barW = Math.Clamp((w - 78) * 0.34, 7, 15);
-        double gap = 3.0;
-        double xL = 7;
+        double barW = IsDockMode
+            ? Math.Clamp(w * 0.11, 5.5, 10.0)
+            : Math.Clamp((w - 78) * 0.34, 7, 15);
+        double gap = IsDockMode ? 2.5 : 3.0;
+        double xL = IsDockMode ? 4 : 7;
         double xR = xL + barW + gap;
         double barsRight = xR + barW;
 
         // Subtle MiniMeters dB reference lines across the meter area (0, -6, -12, -24, -48 dB)
-        DrawReferenceGrid(ctx, xL, barsRight, padY, barH, w);
+        if (!IsDockMode)
+            DrawReferenceGrid(ctx, xL, barsRight, padY, barH, w);
 
         DrawBar(ctx, new Rect(xL, padY, barW, barH), _last.PeakDbL, _last.RmsDbL, _last.PeakHoldDbL);
         DrawBar(ctx, new Rect(xR, padY, barW, barH), _last.PeakDbR, _last.RmsDbR, _last.PeakHoldDbR);
@@ -102,28 +110,30 @@ public sealed class CompactLufsBarControl : Control
             _ => _last.ShortTermLufs,
         };
         string unit = LoudnessMode == 3 ? "dB" : "LU";
-        string lufsTxt = lufsVal <= -69f ? $"-inf {unit}" : $"{lufsVal:F2}{unit}";
+        string lufsTxt = lufsVal <= -69f ? $"-inf{unit}" : $"{lufsVal:F2}{unit}";
 
         // Draw subtle horizontal loudness marker line across both L/R bars (crest-factor visual)
-        if (lufsVal > -60f)
+        if (!IsDockMode && lufsVal > -60f)
         {
             double ly = padY + (1.0 - DbToNorm(lufsVal)) * barH;
             ctx.DrawRectangle(BadgeBg, null, new Rect(xL - 1, ly - 0.8, (barsRight - xL) + 2, 1.6));
         }
 
         // Signature MiniMeters crisp white/ice pill badge pinned near top-right
-        var ft = new FormattedText(lufsTxt, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoBold, 10.6, BadgeFg);
-        double bx = barsRight + 6;
-        double maxBadgeW = Math.Max(36, w - bx - 4);
-        double badgeW = Math.Min(maxBadgeW, ft.Width + 8);
-        double badgeH = ft.Height + 4;
-        double by = padY + 1;
+        double badgeFontSize = IsDockMode ? Math.Clamp(h * 0.145, 9.2, 11.2) : 10.6;
+        var ft = new FormattedText(lufsTxt, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoBold, badgeFontSize, BadgeFg);
+        double bx = barsRight + (IsDockMode ? 4 : 6);
+        double maxBadgeW = Math.Max(34, w - bx - 3);
+        double badgeW = Math.Min(maxBadgeW, ft.Width + (IsDockMode ? 6 : 8));
+        double badgeH = ft.Height + (IsDockMode ? 3 : 4);
+        double by = IsDockMode ? Math.Max(3, padY + 4) : padY + 1;
         var badgeRect = new Rect(bx, by, badgeW, badgeH);
-        ctx.DrawRectangle(BadgeBg, null, badgeRect, 2, 2);
-        ctx.DrawText(ft, new Point(badgeRect.X + 4, badgeRect.Y + 2));
+        ctx.DrawRectangle(BadgeBg, null, badgeRect, IsDockMode ? 1.5 : 2, IsDockMode ? 1.5 : 2);
+        using (ctx.PushClip(badgeRect))
+            ctx.DrawText(ft, new Point(badgeRect.X + (IsDockMode ? 3 : 4), badgeRect.Y + (IsDockMode ? 1.5 : 2)));
 
-        // Secondary True Peak (dBTP) & Active Window Tag cleanly beneath
-        if (h >= 70 && w - bx >= 44)
+        // Secondary True Peak (dBTP) & Active Window Tag cleanly beneath (hidden in pure MiniMeters Dock mode unless very tall)
+        if ((!IsDockMode && h >= 70 && w - bx >= 44) || (IsDockMode && h >= 135 && w - bx >= 48))
         {
             string tpTxt = _last.TruePeakDbtp <= -68f ? "TP --" : $"TP {_last.TruePeakDbtp:+0.0;-0.0}";
             IBrush tpCol = _last.TruePeakDbtp > -0.1f ? WarnFg : SubBadgeFg;

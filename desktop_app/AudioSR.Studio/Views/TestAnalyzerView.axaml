@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AudioSR.Studio.ViewModels"
              xmlns:models="using:AudioSR.Studio.Models"
+             xmlns:svc="using:AudioSR.Studio.Services"
              xmlns:ctrl="using:AudioSR.Studio.Controls"
              xmlns:ic="using:FluentIcons.Avalonia"
              x:Class="AudioSR.Studio.Views.TestAnalyzerView"
@@ -55,6 +56,15 @@
             <StackPanel Orientation="Horizontal" Spacing="2">
               <Button Classes="seg-btn" Classes.active="{Binding IsStripMode}" Command="{Binding SetStripModeCommand}" Content="STRIP 6-IN-1" />
               <Button Classes="seg-btn" Classes.active="{Binding IsGridMode}" Command="{Binding SetGridModeCommand}" Content="GRID 2×3" />
+              <Button Classes="seg-btn"
+                      Classes.active-cyan="{Binding Root.IsMiniBarMode}"
+                      Command="{Binding Root.ToggleMiniBarModeCommand}"
+                      ToolTip.Tip="Bật cửa sổ nổi MiniMeters ghim ở góc / cạnh màn hình (Ctrl+Shift+M)">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <ic:SymbolIcon Symbol="PanelBottom" FontSize="11.5" />
+                  <TextBlock Text="MINI BAR" />
+                </StackPanel>
+              </Button>
             </StackPanel>
           </Border>
 
@@ -135,7 +145,7 @@
             Padding="10,6"
             IsVisible="{Binding IsLiveSystemAudio}"
             BorderBrush="{DynamicResource StudioPrimaryBrush}">
-      <Grid RowDefinitions="Auto,Auto" RowSpacing="5">
+      <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
         <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
           <!-- Power & Engine Mode -->
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -152,10 +162,10 @@
             <ComboBox ItemsSource="{Binding LiveStemModeOptions}"
                       SelectedIndex="{Binding LiveStemModeIndex}"
                       MinHeight="28"
-                      MinWidth="168"
+                      MinWidth="195"
                       Padding="8,3"
-                      FontSize="10.5"
-                      ToolTip.Tip="4-STEM HTDemucs (~400ms) hoặc 2-STEM MDX-HQ3 siêu nhanh (~280ms)" />
+                      FontSize="10.2"
+                      ToolTip.Tip="Native Causal ONNX (&lt;100ms DirectML/CPU) hoặc Legacy Python GPU" />
           </StackPanel>
 
           <!-- 4 DJ-Style Realtime Stem Mute / Solo Pads -->
@@ -249,8 +259,56 @@
           </StackPanel>
         </Grid>
 
+        <!-- Row 1: Per-Process App Source Picker & One-Touch Live Presets -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <TextBlock Text="SOURCE APP" FontSize="9.2" FontWeight="Bold" Foreground="{DynamicResource StudioMutedBrush}" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding LiveSourceApps}"
+                      SelectedItem="{Binding SelectedLiveSourceApp}"
+                      MinHeight="25"
+                      MinWidth="215"
+                      Padding="7,2"
+                      FontSize="9.8"
+                      ToolTip.Tip="Chọn ứng dụng phát nhạc (Spotify, Chrome, Edge...) để cô lập Per-Process Loopback theo PID">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="svc:AudioSourceAppItem">
+                  <TextBlock Text="{Binding DisplayLabel}" FontSize="9.8" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Classes="hw-btn"
+                    Command="{Binding RefreshLiveSourceAppsCommand}"
+                    Padding="6,3"
+                    FontSize="9.2"
+                    Content="SCAN APPS"
+                    ToolTip.Tip="Quét lại danh sách ứng dụng đang phát âm thanh trên Windows" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <TextBlock Text="PRESETS" FontSize="9.2" FontWeight="Bold" Foreground="{DynamicResource StudioMutedBrush}" VerticalAlignment="Center" Margin="0,0,2,0" />
+            <Button Classes="hw-btn"
+                    Command="{Binding PresetKaraokeCommand}"
+                    Padding="8,3"
+                    FontSize="9.5"
+                    Content="KARAOKE (NO VOCAL)"
+                    ToolTip.Tip="Tắt Vocal tức thì, giữ Drums + Bass + Other" />
+            <Button Classes="hw-btn"
+                    Command="{Binding PresetDrumsBassCommand}"
+                    Padding="8,3"
+                    FontSize="9.5"
+                    Content="DRUMS + BASS"
+                    ToolTip.Tip="Chỉ giữ Trống &amp; Bass để tập nhạc cụ / DJ cue" />
+            <Button Classes="hw-btn"
+                    Command="{Binding PresetCleanVocalCommand}"
+                    Padding="8,3"
+                    FontSize="9.5"
+                    Content="CLEAN VOCAL"
+                    ToolTip.Tip="Solo giọng hát sạch (Acapella)" />
+          </StackPanel>
+        </Grid>
+
         <!-- Error Banner -->
-        <TextBlock Grid.Row="1"
+        <TextBlock Grid.Row="2"
                    Text="{Binding ErrorText}"
                    IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                    FontSize="10"

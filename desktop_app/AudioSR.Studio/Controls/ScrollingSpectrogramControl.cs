@@ -46,6 +46,7 @@ public sealed class ScrollingSpectrogramControl : Control
     private readonly byte[] _intensity = new byte[TexW * TexH];
     private readonly int[] _pixels = new int[TexW * TexH];
     private Point? _hover;
+    private double? _pinnedNormY;
 
     private static readonly int[][] Palettes =
     {
@@ -55,12 +56,17 @@ public sealed class ScrollingSpectrogramControl : Control
 
     private static readonly Pen GridPen = new(new SolidColorBrush(Color.Parse("#44FFFFFF")), 0.8, DashStyle.Dash);
     private static readonly Pen CeilingPen = new(new SolidColorBrush(Color.Parse("#6638BDF8")), 0.9, DashStyle.Dash);
-    private static readonly Pen HoverPen = new(new SolidColorBrush(Color.Parse("#8822D3EE")), 1.0, DashStyle.Dot);
+    private static readonly IBrush RulerBarBrush = new SolidColorBrush(Color.Parse("#C4D9F2"));
+    private static readonly IBrush RulerPinnedBrush = new SolidColorBrush(Color.Parse("#E2EEFF"));
+    private static readonly IBrush RulerShadowBrush = new SolidColorBrush(Color.Parse("#77000000"));
+    private static readonly IBrush VerticalStripeBrush = new SolidColorBrush(Color.Parse("#2AA3B9D6"));
     private static readonly Typeface MonoTiny = new("Cascadia Mono, Consolas, monospace", FontStyle.Normal, FontWeight.SemiBold);
+    private static readonly Typeface MonoReadout = new("Cascadia Mono, Consolas, monospace", FontStyle.Normal, FontWeight.Bold);
     private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#DCE6F5"));
     private static readonly IBrush TopLabelBrush = new SolidColorBrush(Color.Parse("#7DD3FC"));
-    private static readonly IBrush TipBg = new SolidColorBrush(Color.Parse("#CC050810"));
-    private static readonly IBrush TipFg = new SolidColorBrush(Color.Parse("#38BDF8"));
+    private static readonly IBrush TipBg = new SolidColorBrush(Color.Parse("#CC121620"));
+    private static readonly Pen TipBorder = new(new SolidColorBrush(Color.Parse("#28C4D9F2")), 0.8);
+    private static readonly IBrush TipFg = new SolidColorBrush(Color.Parse("#F8FAFC"));
 
     static ScrollingSpectrogramControl()
     {
@@ -86,6 +92,26 @@ public sealed class ScrollingSpectrogramControl : Control
     public bool UseLogScale { get => GetValue(UseLogScaleProperty); set => SetValue(UseLogScaleProperty, value); }
     public int PaletteIndex { get => GetValue(PaletteIndexProperty); set => SetValue(PaletteIndexProperty, value); }
 
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        {
+            double h = Math.Max(1.0, Bounds.Height);
+            if (_pinnedNormY.HasValue)
+            {
+                _pinnedNormY = null;
+            }
+            else
+            {
+                double y = Math.Clamp(e.GetPosition(this).Y, 0.0, h);
+                _pinnedNormY = Math.Clamp(y / h, 0.0, 1.0);
+            }
+            InvalidateVisual();
+            e.Handled = true;
+        }
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
@@ -102,7 +128,7 @@ public sealed class ScrollingSpectrogramControl : Control
 
     private void OnFrame(AudioAnalysisFrame? f)
     {
-        if (IsFrozen || f is null || !f.IsActive) return;
+        if (IsFrozen || f is null || !f.IsActive || !IsEffectivelyVisible) return;
 
         float[] src = UseLogScale
             ? f.LogSpectrum256
@@ -195,18 +221,61 @@ public sealed class ScrollingSpectrogramControl : Control
             }
         }
 
-        // Hover frequency & pitch readout up to 24,000 Hz!
-        if (_hover.HasValue)
+        // MiniMeters-style crisp horizontal frequency ruler bar + translucent vertical cursor stripe + "16709.77hz | C10 - 3 Cents" pill
+        bool hasHover = _hover.HasValue;
+        bool hasPinned = _pinnedNormY.HasValue;
+        if (hasHover || hasPinned)
         {
-            double y = Math.Clamp(_hover.Value.Y, 0, h);
+            double y = hasHover
+                ? Math.Clamp(_hover!.Value.Y, 0.0, h)
+                : Math.Clamp(_pinnedNormY!.Value * h, 0.0, h);
             double hz = YToFreq(y, h);
-            ctx.DrawLine(HoverPen, new Point(0, y), new Point(w, y));
-            string txt = $"{hz:F0} Hz • {AudioAnalysisFrame.FormatNoteAndCents(hz)}";
-            var ft = new FormattedText(txt, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTiny, 9.0, TipFg);
-            double bx = Math.Clamp(_hover.Value.X + 8, 4, Math.Max(4, w - ft.Width - 12));
-            double by = Math.Clamp(y - ft.Height - 6, 2, Math.Max(2, h - ft.Height - 4));
-            ctx.DrawRectangle(TipBg, null, new Rect(bx - 4, by - 2, ft.Width + 8, ft.Height + 4), 3, 3);
-            ctx.DrawText(ft, new Point(bx, by));
+
+            // Subtle vertical translucent stripe tracking cursor X (matches MiniMeters spectrogram hover band)
+            if (hasHover)
+            {
+                double stripeW = h < 130 ? 6.0 : 8.0;
+                double sx = Math.Clamp(_hover!.Value.X - stripeW * 0.5, 0.0, Math.Max(0.0, w - stripeW));
+                ctx.DrawRectangle(VerticalStripeBrush, null, new Rect(sx, 0, stripeW, h));
+            }
+
+            // Crisp solid ice-blue horizontal ruler bar across the spectrogram
+            double barY = Math.Clamp(Math.Round(y) - 1.0, 0.0, Math.Max(0.0, h - 2.0));
+            ctx.DrawRectangle(RulerShadowBrush, null, new Rect(0, Math.Min(h - 1.0, barY + 2.0), w, 1.0));
+            ctx.DrawRectangle(hasPinned && !hasHover ? RulerPinnedBrush : RulerBarBrush, null, new Rect(0, barY, w, 2.0));
+
+            // MiniMeters readout pill: "16709.77hz | C10 - 3 Cents"
+            string txt = $"{hz:F2}hz | {AudioAnalysisFrame.FormatNoteAndCents(hz)}";
+            double fontSize = h < 130 ? 10.6 : 11.8;
+            var ft = new FormattedText(txt, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoReadout, fontSize, TipFg);
+            double padX = 7.0;
+            double padY = 3.0;
+            double pillW = ft.Width + padX * 2.0;
+            double pillH = ft.Height + padY * 2.0;
+
+            // Place pill right beneath the horizontal ruler bar (or flip above if near bottom)
+            double by = barY + 6.0;
+            if (by + pillH > h - 2.0)
+                by = Math.Max(2.0, barY - pillH - 4.0);
+
+            // In wide Studio view, keep pill cleanly inside spectrogram near cursor; in narrow MiniBar, right-align so full text stays readable
+            double bx;
+            if (w >= pillW + 12.0)
+            {
+                double anchorX = hasHover ? _hover!.Value.X - pillW - 10.0 : 8.0;
+                if (anchorX < 6.0 && hasHover)
+                    anchorX = _hover!.Value.X + 10.0;
+                bx = Math.Clamp(anchorX, 6.0, w - pillW - 6.0);
+            }
+            else
+            {
+                double minBx = Math.Min(2.0, -Bounds.X + 4.0);
+                bx = Math.Max(minBx, w - pillW - 4.0);
+            }
+
+            var pillRect = new Rect(bx, by, pillW, pillH);
+            ctx.DrawRectangle(TipBg, TipBorder, pillRect, 2.0, 2.0);
+            ctx.DrawText(ft, new Point(bx + padX, by + padY));
         }
     }
 

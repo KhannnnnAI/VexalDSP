@@ -27,6 +27,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     public StemExtractorViewModel StemExtractor { get; }
     public AudioOutputRoutingViewModel AudioRouting { get; }
     public EngineConsoleViewModel EngineConsole { get; }
+    public MiniBarViewModel MiniBar { get; }
+
+    public event Action<bool>? MiniBarModeRequested;
+    public event Action? ExitAppRequested;
+
+    [ObservableProperty] private bool _isMiniBarMode;
 
     private readonly DispatcherTimer _playbackTimer;
     private readonly DispatcherTimer _healthTimer;
@@ -107,6 +113,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         StemExtractor = new StemExtractorViewModel(this);
         AudioRouting = new AudioOutputRoutingViewModel(this);
         EngineConsole = new EngineConsoleViewModel(this);
+        MiniBar = new MiniBarViewModel(this);
+        MiniBar.RestoreFullStudioRequested += ExitMiniBarMode;
+        MiniBar.ExitApplicationRequested += () => ExitAppRequested?.Invoke();
 
         Player.AnalysisUpdated += frame =>
         {
@@ -400,6 +409,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     {
         if (int.TryParse(tabIndexStr, out int idx))
             SelectedTabIndex = idx;
+    }
+
+    [RelayCommand]
+    private void ToggleMiniBarMode()
+    {
+        if (IsMiniBarMode)
+            ExitMiniBarMode();
+        else
+            EnterMiniBarMode();
+    }
+
+    [RelayCommand]
+    private void EnterMiniBarMode()
+    {
+        if (MiniBar.AutoEnableLoopbackIfIdle &&
+            !Loopback.IsCapturing &&
+            !Player.IsPlaying &&
+            !Player.HasTrackA &&
+            !Player.HasTrackB &&
+            !Player.HasTrackC)
+        {
+            TestLab.SelectLiveSystemAudioCommand.Execute(null);
+        }
+
+        IsMiniBarMode = true;
+        MiniBarModeRequested?.Invoke(true);
+    }
+
+    [RelayCommand]
+    private void ExitMiniBarMode()
+    {
+        IsMiniBarMode = false;
+        MiniBarModeRequested?.Invoke(false);
     }
 
     [RelayCommand]

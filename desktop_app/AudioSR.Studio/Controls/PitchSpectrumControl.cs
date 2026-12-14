@@ -134,6 +134,38 @@ public sealed class PitchSpectrumControl : Control
     private static readonly LinearGradientBrush MonoFillBrush = CreateVerticalFill("#46E2E8F0", "#1E64748B", "#040F172A");
     private static readonly LinearGradientBrush MonoBarBrush = CreateVerticalFill("#F8FAFC", "#94A3B8", "#1E293B");
 
+    // Theme 4: MiniMeters Dock Heat (vivid orange-red bass -> magenta-violet mids -> deep royal blue highs + crisp ice-blue stroke)
+    private static readonly Pen DockHeatStrokePen = new(new SolidColorBrush(Color.Parse("#BCD6F5")), 1.35, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    private static readonly Pen DockHeatHoldPen = new(new SolidColorBrush(Color.Parse("#44BCD6F5")), 0.9);
+    private static readonly LinearGradientBrush DockHeatFillBrush = new()
+    {
+        StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
+        GradientStops =
+        {
+            new GradientStop(Color.Parse("#CC2B0B78"), 0.00),
+            new GradientStop(Color.Parse("#EA8B0B78"), 0.08),
+            new GradientStop(Color.Parse("#FAFF4E0A"), 0.19),
+            new GradientStop(Color.Parse("#FAFF1B24"), 0.28),
+            new GradientStop(Color.Parse("#F2DF0A82"), 0.38),
+            new GradientStop(Color.Parse("#E07E0BB8"), 0.52),
+            new GradientStop(Color.Parse("#CC2C1399"), 0.68),
+            new GradientStop(Color.Parse("#BA0E1D7A"), 0.85),
+            new GradientStop(Color.Parse("#9907134A"), 1.00),
+        },
+    };
+    private static readonly LinearGradientBrush DockHeatBottomFade = new()
+    {
+        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+        GradientStops =
+        {
+            new GradientStop(Color.Parse("#00000000"), 0.00),
+            new GradientStop(Color.Parse("#18000000"), 0.72),
+            new GradientStop(Color.Parse("#88000000"), 1.00),
+        },
+    };
+
     // Mid/Side & Stereo L/R brushes
     private static readonly Pen MidPen = new(new SolidColorBrush(Color.Parse("#67E8F9")), 1.55, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly Pen SidePen = new(new SolidColorBrush(Color.Parse("#FB7185")), 1.45, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
@@ -188,6 +220,7 @@ public sealed class PitchSpectrumControl : Control
     {
         if (IsFrozen || f is null) return;
         _last = f;
+        if (!IsEffectivelyVisible) return;
         InvalidateVisual();
     }
 
@@ -222,10 +255,10 @@ public sealed class PitchSpectrumControl : Control
         ctx.DrawRectangle(Brushes.Black, null, new Rect(0, 0, w, h));
 
         bool compact = IsCompactMode || h < 160 || w < 280;
-        double padLeft = compact ? 2 : 28;
-        double padRight = compact ? 2 : 6;
-        double padTop = compact ? 18 : 22;
-        double padBottom = compact ? 2 : 16;
+        double padLeft = compact ? 1 : 28;
+        double padRight = compact ? 1 : 6;
+        double padTop = compact ? (IsCompactMode ? 6 : 18) : 22;
+        double padBottom = compact ? 1 : 16;
 
         double plotW = Math.Max(16, w - padLeft - padRight);
         double plotH = Math.Max(16, h - padTop - padBottom);
@@ -331,13 +364,16 @@ public sealed class PitchSpectrumControl : Control
         }
 
         // 4. Clean MiniMeters Top Pitch/Frequency Pill Readout
-        double fontSize = compact ? 9.6 : 10.5;
+        double fontSize = compact ? Math.Clamp(h * 0.132, 8.6, 10.0) : 10.5;
         var ft = new FormattedText(readout, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoBold, fontSize, HeaderFg);
         double bx = compact
-            ? Math.Max(4, w - ft.Width - 10)
+            ? Math.Clamp((w - ft.Width) * 0.5, 5, Math.Max(5, w - ft.Width - 6))
             : Math.Max(plot.Left, (w - ft.Width) * 0.5);
-        ctx.DrawRectangle(HeaderBg, null, new Rect(bx - 5, 2, ft.Width + 10, ft.Height + 3), 3, 3);
-        ctx.DrawText(ft, new Point(bx, 3.5));
+        double pillW = Math.Min(w - 4, ft.Width + 10);
+        var pillRect = new Rect(Math.Max(2, bx - 5), compact ? 3 : 2, pillW, ft.Height + 3);
+        ctx.DrawRectangle(HeaderBg, null, pillRect, 2.5, 2.5);
+        using (ctx.PushClip(pillRect))
+            ctx.DrawText(ft, new Point(pillRect.X + 5, pillRect.Y + 1.5));
 
         // Top-left scale / channel badge in expanded view
         if (!compact)
@@ -356,17 +392,18 @@ public sealed class PitchSpectrumControl : Control
 
     private void RenderPrimarySpectrum(DrawingContext ctx, float[] vals, float[] holds, Rect plot)
     {
-        (IBrush fill, IBrush barBrush, Pen stroke, Pen? glow, Pen holdPen, bool needsBottomFade) = ThemeIndex switch
+        (IBrush fill, IBrush barBrush, Pen stroke, Pen? glow, Pen holdPen, IBrush? bottomFade) = ThemeIndex switch
         {
-            1 => (MagmaFillBrush, MagmaBarBrush, MagmaStrokePen, MagmaGlowPen, MagmaHoldPen, false),
-            2 => (MultibandFillBrush, MultibandFillBrush, MultibandStrokePen, null, MultibandHoldPen, true),
-            3 => (MonoFillBrush, MonoBarBrush, MonoStrokePen, MonoGlowPen, MonoHoldPen, false),
-            _ => (IceFillBrush, IceBarBrush, IceStrokePen, IceGlowPen, IceHoldPen, false),
+            1 => (MagmaFillBrush, MagmaBarBrush, MagmaStrokePen, MagmaGlowPen, MagmaHoldPen, (IBrush?)null),
+            2 => (MultibandFillBrush, MultibandFillBrush, MultibandStrokePen, (Pen?)null, MultibandHoldPen, (IBrush?)BottomFadeOverlay),
+            3 => (MonoFillBrush, MonoBarBrush, MonoStrokePen, MonoGlowPen, MonoHoldPen, (IBrush?)null),
+            4 => (DockHeatFillBrush, DockHeatFillBrush, DockHeatStrokePen, (Pen?)null, DockHeatHoldPen, (IBrush?)DockHeatBottomFade),
+            _ => (IceFillBrush, IceBarBrush, IceStrokePen, IceGlowPen, IceHoldPen, (IBrush?)null),
         };
 
         if (DrawStyle == 1)
         {
-            DrawSmoothBars(ctx, vals, holds, plot, barBrush, ShowPeakHold, needsBottomFade);
+            DrawSmoothBars(ctx, vals, holds, plot, barBrush, ShowPeakHold, bottomFade is not null);
             return;
         }
 
@@ -380,8 +417,8 @@ public sealed class PitchSpectrumControl : Control
         {
             var areaGeo = BuildSmoothCurveGeometry(vals, plot, closeToBottom: true);
             ctx.DrawGeometry(fill, null, areaGeo);
-            if (needsBottomFade)
-                ctx.DrawGeometry(BottomFadeOverlay, null, areaGeo);
+            if (bottomFade is not null)
+                ctx.DrawGeometry(bottomFade, null, areaGeo);
         }
 
         var lineGeo = BuildSmoothCurveGeometry(vals, plot, closeToBottom: false);
