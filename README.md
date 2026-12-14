@@ -1,5 +1,7 @@
 # VexalDSP
 
+🌐 **English** | [Tiếng Việt](README.vi.md)
+
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D6?style=flat-square&logo=windows)](https://github.com/KhannnnnAI/VexalDSP)
 [![.NET](https://img.shields.io/badge/.NET-10%20%7C%20Avalonia%2012-8B5CF6?style=flat-square&logo=dotnet)](https://avaloniaui.net/)
 [![Rust](https://img.shields.io/badge/Rust-AVX2%2BFMA%20%7C%20DirectML-F97316?style=flat-square&logo=rust)](https://www.rust-lang.org/)
@@ -105,7 +107,8 @@ VexalDSP/
 ├── Launch_VexalDSP.bat                   # One-click build-if-needed & launch Studio
 ├── Launch_StemTrainer_UI.bat             # One-click launch Causal Stem Trainer UI
 ├── LICENSE                               # Root MIT License
-└── README.md
+├── README.md                             # English Documentation
+└── README.vi.md                          # Vietnamese Documentation (Tiếng Việt)
 ```
 
 ---
