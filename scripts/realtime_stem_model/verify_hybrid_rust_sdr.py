@@ -20,9 +20,11 @@ import soundfile as sf
 
 from measure_impulse_latency import FfiLiveEngineTelemetry
 
-DLL_PATH = r"f:\Project Code\versatile_audio_super_resolution-main\desktop_app\AudioSR.Studio\bin\Release\net10.0\audiosr_ffi.dll"
-MDX_PATH = r"f:\Project Code\versatile_audio_super_resolution-main\desktop_app\AudioSR.Studio\bin\Release\net10.0\assets\models\live_stems\mdx_hq3_t32_fp16.onnx"
-SCNET_PATH = r"f:\Project Code\versatile_audio_super_resolution-main\desktop_app\AudioSR.Studio\bin\Release\net10.0\assets\models\live_stems\band_scnet_causal_fp16.onnx"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+RELEASE_DIR = REPO_ROOT / "desktop_app" / "AudioSR.Studio" / "bin" / "Release" / "net10.0"
+DLL_PATH = str(RELEASE_DIR / "audiosr_ffi.dll")
+MDX_PATH = str(RELEASE_DIR / "assets" / "models" / "live_stems" / "mdx_hq3_t32_fp16.onnx")
+SCNET_PATH = str(RELEASE_DIR / "assets" / "models" / "live_stems" / "band_scnet_causal_fp16.onnx")
 TRACK_DIR = Path(r"C:\Datasets\musdb18hq\test\Arise - Run Run Run")
 
 

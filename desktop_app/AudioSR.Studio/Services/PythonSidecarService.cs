@@ -257,8 +257,12 @@ public sealed class PythonSidecarService : IAsyncDisposable
             var dir = new DirectoryInfo(seed);
             for (int depth = 0; depth < 8 && dir is not null; depth++, dir = dir.Parent)
             {
-                string nestedServer = Path.Combine(dir.FullName, "versatile_audio_super_resolution-main", "server.py");
-                if (File.Exists(nestedServer))
+                string sidecarServer = Path.Combine(dir.FullName, "ai_sidecar", "server.py");
+                if (File.Exists(sidecarServer))
+                    return dir.FullName;
+
+                string legacyServer = Path.Combine(dir.FullName, "versatile_audio_super_resolution-main", "server.py");
+                if (File.Exists(legacyServer))
                     return dir.FullName;
 
                 string directServer = Path.Combine(dir.FullName, "server.py");
@@ -276,7 +280,7 @@ public sealed class PythonSidecarService : IAsyncDisposable
         {
             Path.Combine(repoRoot, "venv", "Scripts", "python.exe"),
             Path.Combine(repoRoot, ".venv", "Scripts", "python.exe"),
-            Path.Combine(repoRoot, "versatile_audio_super_resolution-main", "venv", "Scripts", "python.exe"),
+            Path.Combine(repoRoot, "ai_sidecar", "venv", "Scripts", "python.exe"),
         };
         foreach (string c in candidates)
         {
@@ -290,6 +294,7 @@ public sealed class PythonSidecarService : IAsyncDisposable
     {
         string[] candidates =
         {
+            Path.Combine(repoRoot, "ai_sidecar", "server.py"),
             Path.Combine(repoRoot, "versatile_audio_super_resolution-main", "server.py"),
             Path.Combine(repoRoot, "server.py"),
         };

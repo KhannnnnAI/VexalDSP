@@ -41,11 +41,16 @@ if not hasattr(onnx, "mapping"):
 
     onnx.mapping = _OnnxMappingShim()
 
-DEFAULT_UVR_MDX = (
-    r"C:\Users\AI\AppData\Local\Programs\Ultimate Vocal Remover"
-    r"\models\MDX_Net_Models\UVR-MDX-NET-Inst_HQ_3.onnx"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+DEFAULT_UVR_MDX = os.path.join(
+    os.environ.get("LOCALAPPDATA", ""),
+    "Programs",
+    "Ultimate Vocal Remover",
+    "models",
+    "MDX_Net_Models",
+    "UVR-MDX-NET-Inst_HQ_3.onnx",
 )
-DEFAULT_OUT_DIR = r"f:\Project Code\versatile_audio_super_resolution-main\assets\models\live_stems"
+DEFAULT_OUT_DIR = os.path.join(REPO_ROOT, "assets", "models", "live_stems")
 DEFAULT_MUSDB_TEST = r"C:\Datasets\musdb18hq\test"
 
 N_FFT = 6144

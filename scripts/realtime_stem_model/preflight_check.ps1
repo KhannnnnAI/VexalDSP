@@ -1,6 +1,6 @@
-# Pre-Flight Readiness Verification Script (Plan 02 — Go / No-Go Gate)
+﻿# Pre-Flight Readiness Verification Script (Plan 02 — Go / No-Go Gate)
 $ErrorActionPreference = "Continue"
-$root   = "f:\Project Code\versatile_audio_super_resolution-main"
+$root   = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $venvPy = "$root\venv\Scripts\python.exe"
 $results = @()
 

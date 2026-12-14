@@ -34,7 +34,7 @@ except Exception:
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
-BACKEND_DIR = os.path.join(REPO_ROOT, "versatile_audio_super_resolution-main")
+BACKEND_DIR = os.path.join(REPO_ROOT, "ai_sidecar")
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 

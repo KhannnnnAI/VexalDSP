@@ -182,21 +182,22 @@ def run_benchmark(
 
 
 if __name__ == "__main__":
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--dll",
         type=str,
-        default=r"f:\Project Code\versatile_audio_super_resolution-main\native_core\target\release\audiosr_ffi.dll",
+        default=os.path.join(repo_root, "native_core", "target", "release", "audiosr_ffi.dll"),
     )
     ap.add_argument(
         "--model",
         type=str,
-        default=r"f:\Project Code\versatile_audio_super_resolution-main\assets\models\live_stems\band_scnet_causal_fp16.onnx",
+        default=os.path.join(repo_root, "assets", "models", "live_stems", "band_scnet_causal_fp16.onnx"),
     )
     ap.add_argument(
         "--mdx-model",
         type=str,
-        default=r"f:\Project Code\versatile_audio_super_resolution-main\assets\models\live_stems\mdx_hq3_t32_fp16.onnx",
+        default=os.path.join(repo_root, "assets", "models", "live_stems", "mdx_hq3_t32_fp16.onnx"),
     )
     ap.add_argument("--hybrid-mode", type=int, default=0, help="0=Ultra-Low SCNet, 1=2-Stem HQ Fast, 2=4-Stem Hybrid HQ")
     ap.add_argument("--ep", type=int, default=1, help="0=Auto, 1=DirectML, 2=CUDA, 3=CPU")

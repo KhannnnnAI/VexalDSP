@@ -147,12 +147,13 @@ def export_all(
 
 
 if __name__ == "__main__":
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     ap = argparse.ArgumentParser()
     ap.add_argument("--checkpoint", type=str, default=None)
     ap.add_argument(
         "--out-dir",
         type=str,
-        default=r"f:\Project Code\versatile_audio_super_resolution-main\assets\models\live_stems",
+        default=os.path.join(repo_root, "assets", "models", "live_stems"),
     )
     ap.add_argument("--hidden", type=int, default=80)
     ap.add_argument("--num-blocks", type=int, default=6)

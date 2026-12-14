@@ -121,18 +121,31 @@ public sealed unsafe class NativeLiveStemEngine : IDisposable
     private static string? ResolveLiveStemAsset(string fileName)
     {
         string baseDir = AppContext.BaseDirectory;
-        string[] candidates =
+        string? envRoot = Environment.GetEnvironmentVariable("AUDIOSR_REPO_ROOT");
+
+        string[] directCandidates =
         {
             Path.Combine(baseDir, "assets", "models", "live_stems", fileName),
             Path.Combine(baseDir, "models", fileName),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", "assets", "models", "live_stems", fileName)),
-            Path.Combine(@"f:\Project Code\versatile_audio_super_resolution-main\assets\models\live_stems", fileName),
+            string.IsNullOrWhiteSpace(envRoot)
+                ? string.Empty
+                : Path.Combine(envRoot, "assets", "models", "live_stems", fileName),
         };
-        foreach (string c in candidates)
+        foreach (string c in directCandidates)
         {
-            if (File.Exists(c))
+            if (!string.IsNullOrWhiteSpace(c) && File.Exists(c))
                 return c;
         }
+
+        // Walk upward from AppContext.BaseDirectory to find repo-level assets/models/live_stems
+        var dir = new DirectoryInfo(baseDir);
+        for (int depth = 0; depth < 8 && dir is not null; depth++, dir = dir.Parent)
+        {
+            string candidate = Path.Combine(dir.FullName, "assets", "models", "live_stems", fileName);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
         return null;
     }
 
