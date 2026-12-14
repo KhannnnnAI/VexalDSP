@@ -18,17 +18,62 @@
 
 ## Kiến Trúc Tổng Quan (Tri-Native Architecture)
 
-VexalDSP tách biệt rõ giao diện người dùng, lõi DSP độ trễ siêu thấp và tầng suy luận AI trên ba lớp native giao tiếp trực tiếp không sao chép thừa:
+VexalDSP tách biệt rõ ràng 4 tầng: Giao diện & Audio I/O, Lõi Rust SIMD/DirectML không GC, Sidecar AI Dual-GPU và Phần cứng hệ điều hành. Xem tài liệu phân tích chuyên sâu (luồng 60 FPS, pipeline Live Stems `< 60–148 ms`, cơ chế tự phục hồi Dual-GPU & ma trận thành phần) tại **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)**.
 
 ```mermaid
-flowchart LR
-    UI["desktop_app/\nC# .NET 10 + Avalonia 12\nStudio Console & Cửa sổ nổi MiniMeters Dock\nWASAPI / ASIO / Dual-Out / Per-Process Loopback"]
-    RUST["native_core/\nRust AVX2+FMA + DirectML\naudiosr_ffi.dll & audiosr_native.pyd\n65K FFT • EBU R128 • Mastering • Club Sim • Live Stems"]
-    PY["ai_sidecar/\nPython 3.9 FastAPI + WebSockets\nAudioSR 48 kHz • Hybrid Fusion • UVR HTDemucs / MDX\nDual-GPU (NVIDIA CUDA + Intel iGPU OpenVINO)"]
+flowchart TB
+    classDef ui fill:#111625,stroke:#8B5CF6,stroke-width:1.6px,color:#F1F5F9
+    classDef meter fill:#0B1320,stroke:#22D3EE,stroke-width:1.5px,color:#E0F2FE
+    classDef rust fill:#1B120C,stroke:#F97316,stroke-width:1.6px,color:#FFEDD5
+    classDef py fill:#0C1A16,stroke:#10B981,stroke-width:1.6px,color:#D1FAE5
+    classDef hw fill:#13151C,stroke:#64748B,stroke-width:1.4px,color:#CBD5E1
+    classDef bridge fill:#1A132B,stroke:#A78BFA,stroke-width:1.4px,stroke-dasharray: 4 3,color:#EDE9FE
 
-    UI <-->|"C-ABI P/Invoke (Zero-GC)"| RUST
-    UI <-->|"HTTP nội bộ + WebSockets (Zero-Copy Path)"| PY
-    PY <-->|"PyO3 Native Extension"| RUST
+    subgraph L1["1. Giao Diện Workstation & Audio I/O — C# .NET 10 + Avalonia 12 (desktop_app/)"]
+        direction LR
+        UI_STUDIO["Studio Console (7 Tab)\nMastering • Hybrid • Phase 2\nTest • Stage • Samples • Console"]:::ui
+        UI_MINI["MiniMeters Dock Mode\nAlways-on-Top • 6-in-1 / Focus\nGridSplitters • Stealth Hover"]:::ui
+        UI_BUS["Bus Đồng Hồ OLED 60 FPS\n65K Spectrum • 24k Spectrogram\nPhase Wheel • LUFS • Osc • Wave"]:::meter
+        AUDIO_IO["DJ Audio I/O & Capture\nWASAPI Shared/Excl • ASIO\nDual-Out • Per-Process Loopback"]:::meter
+    end
+
+    subgraph L2["2. Lõi Rust SIMD & DirectML Zero-GC (native_core/)"]
+        direction LR
+        FFI["Cầu nối C-ABI\naudiosr_ffi.dll"]:::bridge
+        DSP["audiosr-dsp-core (AVX2+FMA)\n65K FFT • EBU R128 • 4× True Peak\nFIR X-Over • Live DSP <5ms\nClub/Stage IR • StemMixer 0ms"]:::rust
+        STEMS["audiosr-live-stems (DirectML)\n75% COLA STFT (<-120 dBFS)\nBand-SCNet + MDX-HQ3 (<60-148ms)\nPI Drift ASRC • Thermal Governor"]:::rust
+        PYO3["Cầu nối PyO3\naudiosr_native.pyd"]:::bridge
+    end
+
+    subgraph L3["3. Sidecar Suy Luận AI Dual-GPU — Python 3.9 FastAPI (ai_sidecar/)"]
+        direction LR
+        API["FastAPI + WebSocket\n127.0.0.1 Zero-Copy Path\nParent PID Watchdog"]:::py
+        ASR["AudioSR 48 kHz Diffusion\nNVIDIA CUDA + VRAM Guard\nIntel iGPU OpenVINO Cô Lập\nSelf-Healing Circuit Breaker"]:::py
+        PIPE["Fusion, QC & UVR Pipeline\nHybrid Fusion • EDM Post\nClub QC • HTDemucs / MDX-HQ3"]:::py
+    end
+
+    subgraph L4["4. Hệ Điều Hành Windows 11 & Phần Cứng Tính Toán"]
+        direction LR
+        OS_AUD["Windows Audio Stack\nWASAPI • ASIO • VB-CABLE • JobObject"]:::hw
+        GPU_HW["Phần Cứng Xử Lý\nNVIDIA RTX CUDA/DirectML • Intel iGPU OpenVINO • CPU AVX2+FMA"]:::hw
+    end
+
+    UI_STUDIO <--> UI_BUS
+    UI_MINI <--> UI_BUS
+    AUDIO_IO --> UI_BUS
+    AUDIO_IO <-->|"P/Invoke"| FFI
+    FFI <--> DSP
+    FFI <--> STEMS
+    UI_STUDIO <-->|"HTTP + WS"| API
+    API --> ASR
+    API --> PIPE
+    ASR <--> PYO3
+    PIPE <--> PYO3
+    PYO3 <--> DSP
+    AUDIO_IO <--> OS_AUD
+    STEMS <--> GPU_HW
+    ASR <--> GPU_HW
+    DSP <--> GPU_HW
 ```
 
 ---
@@ -92,7 +137,8 @@ VexalDSP/
 ├── assets/                               # Tài nguyên âm học khi chạy
 │   └── ir/                               # Bộ Impulse Responses (Studio / Stage / Club) + presets.json
 │
-├── docs/                                 # Toàn bộ tài liệu hướng dẫn, kiến trúc & thiết kế
+├── docs/                                 # Toàn bộ tài liệu kiến trúc, hướng dẫn & thiết kế
+│   ├── ARCHITECTURE.md                   # Kiến trúc Tri-Native chi tiết & luồng tín hiệu
 │   ├── USER_GUIDE.md                     # Hướng dẫn sử dụng chi tiết (Tiếng Việt)
 │   ├── architecture/                     # Tài liệu kỹ thuật, mô hình AudioSR EDM & tối ưu độ trễ
 │   ├── design/                           # Design system & mockup giao diện

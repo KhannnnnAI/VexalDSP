@@ -18,17 +18,62 @@
 
 ## Architecture Overview
 
-VexalDSP separates UI, ultra-low-latency DSP, and deep-learning inference across three native layers that communicate with zero redundant copies:
+VexalDSP cleanly separates presentation & audio I/O, zero-GC SIMD DSP/DirectML inference, and Dual-GPU deep learning across four layered subsystems. For the full deep-dive (60 FPS metering flow, `< 60–148 ms` Live Stems pipeline, Dual-GPU self-healing sequence, and component matrix), see **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)**.
 
 ```mermaid
-flowchart LR
-    UI["desktop_app/\nC# .NET 10 + Avalonia 12\nStudio Console & MiniMeters Dock\nWASAPI / ASIO / Dual-Out / Loopback"]
-    RUST["native_core/\nRust AVX2+FMA + DirectML\naudiosr_ffi.dll & audiosr_native.pyd\n65K FFT • EBU R128 • Mastering • Club Sim • Live Stems"]
-    PY["ai_sidecar/\nPython 3.9 FastAPI + WebSockets\nAudioSR 48 kHz • Hybrid Fusion • UVR HTDemucs / MDX\nDual-GPU (NVIDIA CUDA + Intel iGPU OpenVINO)"]
+flowchart TB
+    classDef ui fill:#111625,stroke:#8B5CF6,stroke-width:1.6px,color:#F1F5F9
+    classDef meter fill:#0B1320,stroke:#22D3EE,stroke-width:1.5px,color:#E0F2FE
+    classDef rust fill:#1B120C,stroke:#F97316,stroke-width:1.6px,color:#FFEDD5
+    classDef py fill:#0C1A16,stroke:#10B981,stroke-width:1.6px,color:#D1FAE5
+    classDef hw fill:#13151C,stroke:#64748B,stroke-width:1.4px,color:#CBD5E1
+    classDef bridge fill:#1A132B,stroke:#A78BFA,stroke-width:1.4px,stroke-dasharray: 4 3,color:#EDE9FE
 
-    UI <-->|"C-ABI P/Invoke (Zero-GC)"| RUST
-    UI <-->|"Local HTTP + WebSockets (Zero-Copy Paths)"| PY
-    PY <-->|"PyO3 Native Extension"| RUST
+    subgraph L1["1. Desktop Workstation & Audio I/O — C# .NET 10 + Avalonia 12 (desktop_app/)"]
+        direction LR
+        UI_STUDIO["Studio Console (7 Tabs)\nMastering • Hybrid • Phase 2\nTest • Stage • Samples • Console"]:::ui
+        UI_MINI["MiniMeters Dock Mode\nAlways-on-Top • 6-in-1 / Focus\nGridSplitters • Stealth Hover"]:::ui
+        UI_BUS["60 FPS OLED Meter Bus\n65K Spectrum • 24k Spectrogram\n10-Ring Phase • LUFS • Osc • Wave"]:::meter
+        AUDIO_IO["DJ Audio I/O & Capture\nWASAPI Shared/Excl • ASIO\nDual-Out • Per-Process Loopback"]:::meter
+    end
+
+    subgraph L2["2. Zero-GC Rust SIMD & DirectML Core (native_core/)"]
+        direction LR
+        FFI["C-ABI Bridge\naudiosr_ffi.dll"]:::bridge
+        DSP["audiosr-dsp-core (AVX2+FMA)\n65K FFT • EBU R128 • 4× True Peak\nFIR X-Over • Live DSP <5ms\nClub/Stage IR • 0ms StemMixer"]:::rust
+        STEMS["audiosr-live-stems (DirectML)\n75% COLA STFT (<-120 dBFS)\nBand-SCNet + MDX-HQ3 (<60-148ms)\nPI Drift ASRC • Thermal Governor"]:::rust
+        PYO3["PyO3 Bridge\naudiosr_native.pyd"]:::bridge
+    end
+
+    subgraph L3["3. Dual-GPU AI Inference Sidecar — Python 3.9 FastAPI (ai_sidecar/)"]
+        direction LR
+        API["FastAPI + WebSocket\n127.0.0.1 Zero-Copy Paths\nParent PID Watchdog"]:::py
+        ASR["AudioSR 48 kHz Diffusion\nNVIDIA CUDA + VRAM Guard\nIsolated Intel iGPU OpenVINO\nSelf-Healing Circuit Breaker"]:::py
+        PIPE["Fusion, QC & UVR Pipeline\nHybrid Fusion • EDM Post\nClub QC • HTDemucs / MDX-HQ3"]:::py
+    end
+
+    subgraph L4["4. Windows 11 OS & Heterogeneous Compute Hardware"]
+        direction LR
+        OS_AUD["Windows Audio Stack\nWASAPI • ASIO • VB-CABLE • JobObject"]:::hw
+        GPU_HW["Compute Engines\nNVIDIA RTX CUDA/DirectML • Intel iGPU OpenVINO • CPU AVX2+FMA"]:::hw
+    end
+
+    UI_STUDIO <--> UI_BUS
+    UI_MINI <--> UI_BUS
+    AUDIO_IO --> UI_BUS
+    AUDIO_IO <-->|"P/Invoke"| FFI
+    FFI <--> DSP
+    FFI <--> STEMS
+    UI_STUDIO <-->|"HTTP + WS"| API
+    API --> ASR
+    API --> PIPE
+    ASR <--> PYO3
+    PIPE <--> PYO3
+    PYO3 <--> DSP
+    AUDIO_IO <--> OS_AUD
+    STEMS <--> GPU_HW
+    ASR <--> GPU_HW
+    DSP <--> GPU_HW
 ```
 
 ---
@@ -92,7 +137,8 @@ VexalDSP/
 ├── assets/                               # Acoustic Runtime Assets
 │   └── ir/                               # Studio / Stage / Club Impulse Responses + presets.json
 │
-├── docs/                                 # Consolidated User Guide, Architecture, Design & Plans
+├── docs/                                 # Consolidated Architecture, User Guide, Design & Plans
+│   ├── ARCHITECTURE.md                   # Detailed Tri-Native Architecture & Signal Flows
 │   ├── USER_GUIDE.md                     # Detailed Vietnamese User Manual (all 7 tabs + Mini Bar)
 │   ├── architecture/                     # System specs, EDM AudioSR model & latency design
 │   ├── design/                           # Studio design system & console mockup
