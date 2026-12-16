@@ -235,10 +235,10 @@ def repair_sr_spectral_continuity(
     smooth_pow = ndimage.uniform_filter(pow_st, size=(9, 15), mode="nearest")
     smooth_db = (10.0 * np.log10(smooth_pow + 1e-18)).astype(np.float32)
 
-    # Anchor reference band right below crossover (13.2 - 15.6 kHz -> matches 14-16 kHz upper-highs!)
-    safe_xover = float(np.clip(crossover_hz, 8000.0, 15500.0))
+    # Anchor reference band right below crossover (tracks actual crossover up to 18 kHz!)
+    safe_xover = float(np.clip(crossover_hz, 8000.0, 18000.0))
     anc_lo = max(9500.0, safe_xover - 1500.0)
-    anc_hi = min(15800.0, safe_xover + 900.0)
+    anc_hi = min(18400.0, safe_xover + 600.0)
     anc_center = 0.5 * (anc_lo + anc_hi)
     m_anc = (f_hi >= anc_lo) & (f_hi <= anc_hi)
     if not np.any(m_anc):

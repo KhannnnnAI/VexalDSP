@@ -272,21 +272,26 @@ def _crossfade_reconstruct_channel(
     return np.concatenate(stitched, axis=1)
 
 
-def compute_auto_upscale_freqs(true_ceiling_hz: float, max_cutoff_hz: float = 15500.0):
+def compute_auto_upscale_freqs(
+    true_ceiling_hz: float,
+    max_cutoff_hz: float = 15500.0,
+    is_lossy_container: bool = False,
+):
     """
-    Compute optimal track-wide AudioSR input cutoff & Phase 2 Linear-Phase Crossover from the
+    Compute optimal track-wide AudioSR input cutoff & Phase 2 Seamless Crossover from the
     measured True Spectral Ceiling of the input track:
-    - Locks tightly to the true source ceiling (e.g. 16 kHz lossy -> ~15.0 kHz input cutoff,
-      14.3 kHz Phase 2 FIR crossover) so 100% of original 20 Hz–cutoff stays bit-exact without vocoder artifacts.
-    - For high-quality sources (>= 17.5 kHz true ceiling), preserves original spectrum cleanly up to 18.0 kHz.
+    - Lossy containers (.m4a/.aac/.mp3/.ogg/.opus) often exhibit adaptive psychoacoustic bandwidth
+      switching (e.g. AAC peaks at 20 kHz on transients while rolling off sharply at 15.8–17.3 kHz).
+      Locking them cleanly around <= 15.2 kHz crossover avoids leaving a dark AAC skirt below crossover!
+    - True Lossless sources (>= 20.5 kHz ceiling, WAV/FLAC/AIFF) preserve original highs up to ~17.2 kHz.
     """
     ceil_val = float(true_ceiling_hz) if (true_ceiling_hz is not None and float(true_ceiling_hz) > 2000.0) else 16000.0
-    if ceil_val >= 17500.0:
-        cap_in = float(np.clip(max(float(max_cutoff_hz), 18200.0), 8000.0, 18500.0))
+    if (not is_lossy_container) and ceil_val >= 20500.0:
+        cap_in = float(np.clip(max(float(max_cutoff_hz), 17800.0), 8000.0, 18000.0))
     else:
-        cap_in = float(np.clip(float(max_cutoff_hz), 8000.0, 15500.0))
-    input_cutoff_hz = float(np.clip(round((ceil_val * 0.94) / 100.0) * 100.0, 4000.0, cap_in))
-    auto_crossover_hz = float(np.clip(round((input_cutoff_hz - 700.0) / 100.0) * 100.0, 6000.0, cap_in - 700.0))
+        cap_in = float(np.clip(float(max_cutoff_hz), 8000.0, 15800.0))
+    input_cutoff_hz = float(np.clip(round((ceil_val * 0.90) / 100.0) * 100.0, 4000.0, cap_in))
+    auto_crossover_hz = float(np.clip(round((input_cutoff_hz - 800.0) / 100.0) * 100.0, 6000.0, cap_in - 800.0))
     return input_cutoff_hz, auto_crossover_hz
 
 
@@ -674,8 +679,12 @@ def inference(
 
     # Lock track-wide AudioSR Input Cutoff & Phase 2 Crossover to the measured True Spectral Ceiling + Genre cap
     true_ceiling_hz = float(file_specs.get("true_ceiling_hz", 16000.0))
+    ext_lower = os.path.splitext(str(audio_file))[1].lower()
+    is_lossy_src = ext_lower in {".m4a", ".aac", ".mp3", ".ogg", ".opus", ".wma", ".mp4", ".webm", ".mkv", ".mov"}
     auto_in_cutoff_hz, auto_xover_hz = compute_auto_upscale_freqs(
-        true_ceiling_hz, max_cutoff_hz=float(prof.get("max_input_cutoff_hz", 15500.0))
+        true_ceiling_hz,
+        max_cutoff_hz=float(prof.get("max_input_cutoff_hz", 15500.0)),
+        is_lossy_container=is_lossy_src,
     )
     if bool(auto_crossover):
         effective_input_cutoff_hz = auto_in_cutoff_hz

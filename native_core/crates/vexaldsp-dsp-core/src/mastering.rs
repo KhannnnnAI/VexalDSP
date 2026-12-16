@@ -13,7 +13,111 @@ use rayon::prelude::*;
 use realfft::RealFftPlanner;
 use std::f64::consts::PI;
 
-/// Calibrate `sr` high-band level to match `orig` in transition band `[crossover-3500 .. crossover-300]`.
+/// Estimate 1/2-kHz-resolved Welch PSD of mono signal for adaptive knee detection.
+fn quick_upper_psd_db(l: &[f64], r: &[f64], sr: f64) -> (Vec<f64>, Vec<f64>) {
+    let n = l.len().min(r.len());
+    let n_fft = 2048usize;
+    if n < n_fft {
+        return (Vec::new(), Vec::new());
+    }
+    let max_samp = n.min((45.0 * sr) as usize);
+    let st = (n - max_samp) / 2;
+    let hop = 1024usize;
+    let total_frames = (max_samp - n_fft) / hop + 1;
+    let step = (total_frames / 96).max(1);
+
+    let mut planner = RealFftPlanner::<f64>::new();
+    let r2c = planner.plan_fft_forward(n_fft);
+    let win: Vec<f64> = (0..n_fft)
+        .map(|i| 0.5 * (1.0 - (2.0 * PI * i as f64 / (n_fft - 1) as f64).cos()))
+        .collect();
+    let mut in_buf = vec![0.0_f64; n_fft];
+    let mut spec = r2c.make_output_vec();
+    let mut acc = vec![0.0_f64; n_fft / 2 + 1];
+    let mut cnt = 0usize;
+
+    for fi in (0..total_frames).step_by(step) {
+        let base = st + fi * hop;
+        for k in 0..n_fft {
+            in_buf[k] = 0.5 * (l[base + k] + r[base + k]) * win[k];
+        }
+        let _ = r2c.process(&mut in_buf, &mut spec);
+        for (a, c) in acc.iter_mut().zip(spec.iter()) {
+            *a += c.re * c.re + c.im * c.im;
+        }
+        cnt += 1;
+    }
+    let inv_cnt = 1.0 / (cnt.max(1) as f64);
+    let df = sr / (n_fft as f64);
+    let freqs: Vec<f64> = (0..acc.len()).map(|k| k as f64 * df).collect();
+    let db: Vec<f64> = acc.iter().map(|&v| 10.0 * (v * inv_cnt + 1e-18).log10()).collect();
+    (freqs, db)
+}
+
+/// Adaptive Codec-Knee Crossover Detector:
+/// Prevents AAC/MP3 tracks (whose true ceiling peaks at 20 kHz on isolated transients but rolls off
+/// -7..-15 dB starting at 16 kHz) from creating a dark horizontal valley right below `crossover_freq`.
+fn find_adaptive_crossover_hz(
+    orig_l: &[f64],
+    orig_r: &[f64],
+    sr_l: &[f64],
+    sr_r: &[f64],
+    requested_xover: f64,
+    sr: f64,
+) -> f64 {
+    let nyq = 0.5 * sr;
+    if requested_xover < 13500.0 || nyq < 20000.0 || orig_l.len() < 8192 {
+        return requested_xover;
+    }
+    let ((freqs, o_db), (_, s_db)) = rayon::join(
+        || quick_upper_psd_db(orig_l, orig_r, sr),
+        || quick_upper_psd_db(sr_l, sr_r, sr),
+    );
+    if freqs.is_empty() || s_db.len() != o_db.len() {
+        return requested_xover;
+    }
+
+    let band_mean = |arr: &[f64], flo: f64, fhi: f64| -> Option<f64> {
+        let mut sum = 0.0;
+        let mut cnt = 0usize;
+        for (i, &f) in freqs.iter().enumerate() {
+            if f >= flo && f < fhi {
+                sum += arr[i];
+                cnt += 1;
+            }
+        }
+        if cnt > 0 { Some(sum / cnt as f64) } else { None }
+    };
+
+    // Align SR PSD offset to Orig in [10..13 kHz] anchor so comparison is loudness-invariant
+    let (Some(o_anc), Some(s_anc)) = (band_mean(&o_db, 10000.0, 13000.0), band_mean(&s_db, 10000.0, 13000.0)) else {
+        return requested_xover;
+    };
+    let s_off = o_anc - s_anc;
+    let o_shelf = band_mean(&o_db, 13000.0, 14800.0).unwrap_or(o_anc);
+
+    // Scan upward in 400 Hz steps from 13.6 kHz to requested_xover:
+    // If Orig suddenly drops > 6.0 dB below its 13–14.8 kHz shelf AND > 4.0 dB below SR,
+    // lock effective crossover right onto that knee so there is ZERO dark notch!
+    let min_xover = (requested_xover - 3600.0).max(12800.0);
+    let mut f = min_xover;
+    while f + 400.0 <= requested_xover {
+        if let (Some(ob), Some(sb_raw)) = (band_mean(&o_db, f, f + 400.0), band_mean(&s_db, f, f + 400.0)) {
+            let sb = sb_raw + s_off;
+            let drop_vs_shelf = o_shelf - ob;
+            let deficit_vs_sr = sb - ob;
+            if drop_vs_shelf > 5.5 && deficit_vs_sr > 3.5 {
+                // Place crossover right at the top of the healthy shoulder (300 Hz below the cliff)
+                return (f - 300.0).clamp(min_xover, requested_xover);
+            }
+        }
+        f += 400.0;
+    }
+    requested_xover
+}
+
+/// Calibrate `sr` high-band level to match `orig` smoothly across `crossover_freq`
+/// with a strict anti-jump seam cap (prevents > crossover band from jumping UP above < crossover edge!).
 fn calibrate_sr_gain(
     orig_l: &[f64],
     orig_r: &[f64],
@@ -23,8 +127,8 @@ fn calibrate_sr_gain(
     sr: f64,
 ) -> (Vec<f64>, Vec<f64>) {
     let nyq = 0.5 * sr;
-    let high_ref = (nyq * 0.92).min((crossover_freq - 300.0).max(2500.0));
-    let low_ref = (high_ref - 3500.0).max(1200.0);
+    let high_ref = (nyq * 0.92).min((crossover_freq - 200.0).max(2500.0));
+    let low_ref = (high_ref - 2800.0).max(1200.0);
 
     let (orig_rms, sr_rms) = if high_ref <= low_ref + 400.0 || high_ref >= nyq {
         (stereo_rms(orig_l, orig_r), stereo_rms(sr_l, sr_r))
@@ -40,7 +144,30 @@ fn calibrate_sr_gain(
     if sr_rms < 1e-7 || orig_rms < 1e-7 {
         return (sr_l.to_vec(), sr_r.to_vec());
     }
-    let gain = (orig_rms / sr_rms).clamp(0.25, 4.0);
+    let mut gain = (orig_rms / sr_rms).clamp(0.25, 2.5);
+
+    // Seam-edge continuity cap: compare Orig PSD right below crossover ([xover-1500..xover])
+    // vs SR PSD right above crossover ([xover..xover+1800]). Never allow an upward jump across the seam!
+    let edge_lo = (crossover_freq - 1500.0).max(2000.0);
+    let edge_hi = (crossover_freq + 1800.0).min(nyq * 0.94);
+    if edge_hi > crossover_freq + 400.0 && crossover_freq > edge_lo + 400.0 {
+        let sos_below = butter_bandpass_sos(3, edge_lo / nyq, crossover_freq / nyq);
+        let sos_above = butter_bandpass_sos(3, crossover_freq / nyq, edge_hi / nyq);
+        let ((ol, or), (sl, srr)) = rayon::join(
+            || sosfilt_stereo(&sos_below, orig_l, orig_r),
+            || sosfilt_stereo(&sos_above, sr_l, sr_r),
+        );
+        let orig_psd = stereo_rms(&ol, &or) / (crossover_freq - edge_lo).sqrt();
+        let sr_psd = stereo_rms(&sl, &srr) / (edge_hi - crossover_freq).sqrt();
+        if orig_psd > 1e-9 && sr_psd > 1e-9 {
+            // Allow at most 0.0 dB step (strictly monotonic continuity across the crossover seam)
+            let max_seam_gain = (orig_psd / sr_psd).clamp(0.15, 2.5);
+            if gain > max_seam_gain {
+                gain = max_seam_gain;
+            }
+        }
+    }
+
     let out_l: Vec<f64> = sr_l.par_iter().map(|&v| v * gain).collect();
     let out_r: Vec<f64> = sr_r.par_iter().map(|&v| v * gain).collect();
     (out_l, out_r)
@@ -994,17 +1121,20 @@ pub fn linear_phase_crossover_merge(
     up_r[..copy_n].copy_from_slice(&sr_r[..copy_n]);
 
     let sr_f = sr as f64;
-    let (cal_l, cal_r) = calibrate_sr_gain(&orig_l[..n], &orig_r[..n], &up_l, &up_r, crossover_freq, sr_f);
+    // Detect true AAC/MP3 codec knee so we never leave a dark rolloff valley right below crossover!
+    let eff_xover = find_adaptive_crossover_hz(&orig_l[..n], &orig_r[..n], &up_l, &up_r, crossover_freq, sr_f);
+    let (cal_l, cal_r) = calibrate_sr_gain(&orig_l[..n], &orig_r[..n], &up_l, &up_r, eff_xover, sr_f);
     // Phase-align SR to Orig at crossover transition band to prevent comb filtering!
-    let (aligned_l, aligned_r) = align_sr_phase_to_orig(&orig_l[..n], &orig_r[..n], &cal_l, &cal_r, crossover_freq, sr_f);
+    let (aligned_l, aligned_r) = align_sr_phase_to_orig(&orig_l[..n], &orig_r[..n], &cal_l, &cal_r, eff_xover, sr_f);
 
     let nyq = 0.5 * sr_f;
-    let normal_cutoff = (crossover_freq / nyq).clamp(0.02, 0.92);
+    let normal_cutoff = (eff_xover / nyq).clamp(0.02, 0.92);
 
-    // Hybrid Crossover:
+    // Hybrid Seamless Crossover:
     // - < 10 kHz: Minimum-Phase LR4 (24 dB/oct, ZERO pre-ringing on Kick/Snare!)
-    // - >= 10 kHz: Short Type-I Linear-Phase FIR (385 taps, Kaiser beta=7.5 -> ~62% shorter pre-ringing than 1025 taps!)
-    let ((low_l, low_r), (mut high_l, mut high_r)) = if crossover_freq < 10000.0 {
+    // - >= 10 kHz: Smooth Type-I Linear-Phase FIR (129 taps, Kaiser beta=5.5 -> ~1.1 kHz organic blend,
+    //   ZERO horizontal knife-edge seam on spectrograms & <= 1.33 ms pre-window!)
+    let ((low_l, low_r), (mut high_l, mut high_r)) = if eff_xover < 10000.0 {
         let sos_lp = lr4_lowpass_sos(normal_cutoff);
         let sos_hp = lr4_highpass_sos(normal_cutoff);
         rayon::join(
@@ -1012,12 +1142,12 @@ pub fn linear_phase_crossover_merge(
             || sosfilt_stereo(&sos_hp, &aligned_l, &aligned_r),
         )
     } else {
-        numtaps = numtaps.min(385);
+        numtaps = numtaps.min(129);
         if numtaps % 2 == 0 {
             numtaps += 1;
         }
         let delay = (numtaps - 1) / 2;
-        let fir_low = firwin_kaiser(numtaps, normal_cutoff, 7.5);
+        let fir_low = firwin_kaiser(numtaps, normal_cutoff, 5.5);
         let mut fir_high: Vec<f64> = fir_low.iter().map(|&v| -v).collect();
         fir_high[delay] += 1.0;
 
@@ -1045,15 +1175,19 @@ pub fn linear_phase_crossover_merge(
             high_cutoff,
             deharsh_db,
             transient_boost,
-            crossover_freq,
+            eff_xover,
             air_slope_db,
         );
         high_l = cl;
         high_r = cr;
     }
 
-    // Gentle downward expansion ONLY on true digital silence (< -50 dBFS, 150ms smooth envelope)
-    // Preserves atmospheric high-air on quiet breakdowns without vertical dark tears!
+    // Dual-Envelope Organic Air Tracking Gate:
+    // 1. Full-band silence gate (< -50 dBFS) prevents noise in digital silence.
+    // 2. Upper-band Orig envelope tracking ([eff_xover-3500 .. eff_xover] vs grafted high band):
+    //    During low-passed breakdowns where Orig has NO highs (e.g. AAC/DJ filter sweeps),
+    //    smoothly scales SR air down with Orig's upper-band envelope so SR air NEVER floats
+    //    as a detached purple horizontal band above dark silence!
     if n > 2048 {
         let orig_pow: Vec<f64> = orig_l[..n]
             .par_iter()
@@ -1062,6 +1196,52 @@ pub fn linear_phase_crossover_merge(
             .collect();
         let win_env = ((0.15 * sr_f) as usize).max(64);
         let smooth_pow = uniform_filter1d(&orig_pow, win_env);
+
+        // Upper-band envelope tracking (60 ms smooth RMS, bandwidth-normalized PSD comparison)
+        let ref_lo = (eff_xover - 3500.0).max(4000.0);
+        let ref_hi = eff_xover.min(nyq * 0.90);
+        let hi_bw = (nyq - eff_xover).max(1500.0);
+        let ref_bw = (ref_hi - ref_lo).max(1000.0);
+        let bw_ratio = (hi_bw / ref_bw).sqrt();
+
+        let dyn_env_gain: Vec<f64> = if ref_hi > ref_lo + 400.0 {
+            let sos_ref = butter_bandpass_sos(3, ref_lo / nyq, ref_hi / nyq);
+            let (rl, rr) = sosfilt_stereo(&sos_ref, &orig_l[..n], &orig_r[..n]);
+            let ref_pow: Vec<f64> = rl
+                .par_iter()
+                .zip(rr.par_iter())
+                .map(|(&a, &b)| 0.5 * (a * a + b * b))
+                .collect();
+            let hi_pow: Vec<f64> = high_l
+                .par_iter()
+                .zip(high_r.par_iter())
+                .map(|(&a, &b)| 0.5 * (a * a + b * b))
+                .collect();
+            let win_hi = ((0.060 * sr_f) as usize).max(32);
+            let (s_ref, s_hi) = rayon::join(
+                || uniform_filter1d(&ref_pow, win_hi),
+                || uniform_filter1d(&hi_pow, win_hi),
+            );
+            // Smooth dynamic ceiling: grafted high-band PSD cannot exceed Orig's adjacent band PSD by > +1.8 dB
+            let max_ratio = 1.23 * bw_ratio;
+            s_ref
+                .par_iter()
+                .zip(s_hi.par_iter())
+                .map(|(&rp, &hp)| {
+                    let r_rms = rp.max(1e-16).sqrt();
+                    let h_rms = hp.max(1e-16).sqrt();
+                    let allowed = r_rms * max_ratio;
+                    if h_rms > allowed {
+                        (allowed / h_rms).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    }
+                })
+                .collect()
+        } else {
+            vec![1.0_f64; n]
+        };
+
         high_l
             .par_iter_mut()
             .zip(high_r.par_iter_mut())
@@ -1069,9 +1249,10 @@ pub fn linear_phase_crossover_merge(
             .for_each(|(i, (hl, hr))| {
                 let env_rms = smooth_pow[i].max(1e-12).sqrt();
                 let env_db = 20.0 * env_rms.log10();
-                let gate = ((env_db + 68.0) / 18.0).clamp(0.0, 1.0);
-                *hl *= gate;
-                *hr *= gate;
+                let sil_gate = ((env_db + 68.0) / 18.0).clamp(0.0, 1.0);
+                let g = sil_gate * dyn_env_gain[i];
+                *hl *= g;
+                *hr *= g;
             });
     }
 
