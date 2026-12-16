@@ -288,7 +288,19 @@ public sealed partial class ClubStageTestViewModel : ObservableObject
 
     partial void OnIsLoudnessMatchLockedChanged(bool value)
     {
+        Root.SyncGlobalLoudnessMatchFromClubStage(value);
         ApplyLoudnessMatchingToPlayer();
+    }
+
+    public void SetExternalSlotGains(float gainADb, float gainBDb, float gainCDb, double refLufs)
+    {
+        GainADb = gainADb;
+        GainBDb = gainBDb;
+        GainCDb = gainCDb;
+        if (IsLoudnessMatchLocked)
+        {
+            LoudnessMatchBadge = $"REF {refLufs:F1} LU  •  A {gainADb:+0.0;-0.0;0.0}dB  •  B {gainBDb:+0.0;-0.0;0.0}dB  •  C {gainCDb:+0.0;-0.0;0.0}dB";
+        }
     }
 
     partial void OnIsStageBenchmarkChanged(bool value)

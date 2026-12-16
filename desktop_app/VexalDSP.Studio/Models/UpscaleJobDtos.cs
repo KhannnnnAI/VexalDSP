@@ -46,6 +46,12 @@ public sealed class HealthStatusDto
 
     [JsonPropertyName("vram_total_mb")]
     public double VramTotalMb { get; set; }
+
+    [JsonPropertyName("rust_dsp_available")]
+    public bool RustDspAvailable { get; set; } = true;
+
+    [JsonPropertyName("rust_engine_info")]
+    public string RustEngineInfo { get; set; } = string.Empty;
 }
 
 public sealed class ClearVramResponse
@@ -163,6 +169,15 @@ public sealed class LocalUpscaleResponse
 
     [JsonPropertyName("output_peaks")]
     public List<float> OutputPeaks { get; set; } = new();
+
+    [JsonPropertyName("orig_integrated_lufs")]
+    public double? OrigIntegratedLufs { get; set; }
+
+    [JsonPropertyName("sr_integrated_lufs")]
+    public double? SrIntegratedLufs { get; set; }
+
+    [JsonPropertyName("master_integrated_lufs")]
+    public double? MasterIntegratedLufs { get; set; }
 }
 
 public sealed class LocalMasterRequest
@@ -220,6 +235,15 @@ public sealed class LocalMasterResponse
 
     [JsonPropertyName("output_peaks")]
     public List<float> OutputPeaks { get; set; } = new();
+
+    [JsonPropertyName("orig_integrated_lufs")]
+    public double? OrigIntegratedLufs { get; set; }
+
+    [JsonPropertyName("sr_integrated_lufs")]
+    public double? SrIntegratedLufs { get; set; }
+
+    [JsonPropertyName("master_integrated_lufs")]
+    public double? MasterIntegratedLufs { get; set; }
 }
 
 public sealed class LocalHybridInspectRequest

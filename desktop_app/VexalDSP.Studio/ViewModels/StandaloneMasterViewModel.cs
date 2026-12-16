@@ -34,7 +34,7 @@ public sealed partial class StandaloneMasterViewModel : ObservableObject
     [ObservableProperty] private double _crossoverFreqHz = 14300.0;
     [ObservableProperty] private double _targetLufs = -8.5;
     [ObservableProperty] private bool _enableLimiting = true;
-    [ObservableProperty] private int _masteringStandardIndex; // 0=club, 1=stage, 2=streaming
+    [ObservableProperty] private int _masteringStandardIndex; // 0=club, 1=stage, 2=streaming_loud, 3=streaming_norm
     [ObservableProperty] private int _exportFormatIndex;       // 0=48k/24b, 1=44.1k/16b+Dither
     [ObservableProperty] private bool _trimTrailingSilence = true;
 
@@ -42,7 +42,8 @@ public sealed partial class StandaloneMasterViewModel : ObservableObject
     {
         "CLUB DJ STD (-8.5 LUFS • ≤ -1.0 dBTP • Crest ≥ 6 dB)",
         "STAGE / FEST STD (-5.0 LUFS • ≤ -0.38 dBTP)",
-        "STREAMING STD (-9.0 LUFS • ≤ -1.0 dBTP)",
+        "STREAMING LOUD / BEATPORT (-9.0 LUFS • ≤ -1.0 dBTP)",
+        "STREAMING NORM (-14.0 LUFS • Spotify/Apple/YT • ≤ -1.0 dBTP)",
     };
 
     public IReadOnlyList<string> ExportFormatOptions { get; } = new[]
@@ -54,7 +55,8 @@ public sealed partial class StandaloneMasterViewModel : ObservableObject
     private string ActiveMasteringStandard => MasteringStandardIndex switch
     {
         1 => "stage",
-        2 => "streaming",
+        2 => "streaming_loud",
+        3 => "streaming_norm",
         _ => "club",
     };
 
@@ -81,11 +83,13 @@ public sealed partial class StandaloneMasterViewModel : ObservableObject
         MasteringStandardIndex = value.MasteringStandard?.ToLowerInvariant() switch
         {
             "stage" or "festival" => 1,
-            "streaming" => 2,
+            "streaming" or "streaming_loud" => 2,
+            "streaming_norm" or "spotify" or "apple" => 3,
             _ => 0,
         };
         TargetLufs = value.TargetLufs;
         _root.UpdateAnalyzerMarkers(genreLpfHz: value.HighLpfCutoff);
+        _root.SyncLivePreviewFromGenre(value, ActiveMasteringStandard);
     }
 
     partial void OnMasteringStandardIndexChanged(int value)
@@ -94,8 +98,10 @@ public sealed partial class StandaloneMasterViewModel : ObservableObject
         {
             1 => -5.0,
             2 => -9.0,
+            3 => -14.0,
             _ => -8.5,
         };
+        _root.SyncLivePreviewFromGenre(SelectedGenre, ActiveMasteringStandard);
     }
 
     partial void OnHighLpfKhzChanged(double value)
@@ -189,6 +195,7 @@ public sealed partial class StandaloneMasterViewModel : ObservableObject
                 autoSelect: AudioSlot.MasterC,
                 peaks: res.OutputPeaks.Count > 0 ? res.OutputPeaks : null);
 
+            _root.UpdateSlotLoudnessFromRender(res.OrigIntegratedLufs, res.SrIntegratedLufs, res.MasterIntegratedLufs);
             _root.StatusBannerMessage = $"Hoàn tất Standalone Mastering [{SelectedGenre?.ShortName}] — Sẵn sàng so sánh A/B/C!";
         }
         catch (Exception ex)

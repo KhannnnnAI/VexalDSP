@@ -302,6 +302,11 @@ pub struct FfiLiveMasteringParams {
     pub drive_db: f64,
     pub ceiling_db: f64,
     pub soft_clip: i32,
+    pub pad: i32,
+    pub air_shelf_db: f64,
+    pub exciter_mix: f64,
+    pub clip_split_db: f64,
+    pub release_ms: f64,
 }
 
 #[no_mangle]
@@ -332,6 +337,10 @@ pub unsafe extern "C" fn live_preview_set_params(
             drive_db: params.drive_db,
             ceiling_db: params.ceiling_db,
             soft_clip: params.soft_clip != 0,
+            air_shelf_db: params.air_shelf_db,
+            exciter_mix: params.exciter_mix,
+            clip_split_db: if params.clip_split_db > 0.05 { params.clip_split_db } else { 2.6 },
+            release_ms: if params.release_ms > 1.0 { params.release_ms } else { 32.0 },
         });
     }
 }

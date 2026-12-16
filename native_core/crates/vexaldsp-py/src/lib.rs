@@ -6,9 +6,10 @@ use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, P
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
+use rayon::prelude::*;
 use std::path::Path;
 
-/// Helper: extract contiguous stereo (N, 2) f64 columns into separate L, R Vec<f64>.
+/// Helper: fast deinterleave of stereo (N, 2) f64 into planar L, R Vec<f64>.
 fn split_stereo_f64(arr: &PyReadonlyArray2<'_, f64>) -> PyResult<(Vec<f64>, Vec<f64>)> {
     let view = arr.as_array();
     let shape = view.shape();
@@ -16,6 +17,29 @@ fn split_stereo_f64(arr: &PyReadonlyArray2<'_, f64>) -> PyResult<(Vec<f64>, Vec<
         return Err(PyRuntimeError::new_err("Expected 2D stereo array of shape (N, 2)"));
     }
     let n = shape[0];
+    let cols = shape[1];
+    if let Some(slice) = view.as_slice() {
+        let mut l = vec![0.0_f64; n];
+        let mut r = vec![0.0_f64; n];
+        if cols == 2 {
+            l.par_iter_mut()
+                .zip(r.par_iter_mut())
+                .zip(slice.par_chunks_exact(2))
+                .for_each(|((dl, dr), pair)| {
+                    *dl = pair[0];
+                    *dr = pair[1];
+                });
+        } else {
+            l.par_iter_mut()
+                .zip(r.par_iter_mut())
+                .zip(slice.par_chunks_exact(cols))
+                .for_each(|((dl, dr), row)| {
+                    *dl = row[0];
+                    *dr = row[1];
+                });
+        }
+        return Ok((l, r));
+    }
     let mut l = Vec::with_capacity(n);
     let mut r = Vec::with_capacity(n);
     for i in 0..n {
@@ -32,6 +56,29 @@ fn split_stereo_f32(arr: &PyReadonlyArray2<'_, f32>) -> PyResult<(Vec<f32>, Vec<
         return Err(PyRuntimeError::new_err("Expected 2D stereo float32 array of shape (N, 2)"));
     }
     let n = shape[0];
+    let cols = shape[1];
+    if let Some(slice) = view.as_slice() {
+        let mut l = vec![0.0_f32; n];
+        let mut r = vec![0.0_f32; n];
+        if cols == 2 {
+            l.par_iter_mut()
+                .zip(r.par_iter_mut())
+                .zip(slice.par_chunks_exact(2))
+                .for_each(|((dl, dr), pair)| {
+                    *dl = pair[0];
+                    *dr = pair[1];
+                });
+        } else {
+            l.par_iter_mut()
+                .zip(r.par_iter_mut())
+                .zip(slice.par_chunks_exact(cols))
+                .for_each(|((dl, dr), row)| {
+                    *dl = row[0];
+                    *dr = row[1];
+                });
+        }
+        return Ok((l, r));
+    }
     let mut l = Vec::with_capacity(n);
     let mut r = Vec::with_capacity(n);
     for i in 0..n {
@@ -43,11 +90,16 @@ fn split_stereo_f32(arr: &PyReadonlyArray2<'_, f32>) -> PyResult<(Vec<f32>, Vec<
 
 fn join_stereo_f64<'py>(py: Python<'py>, l: Vec<f64>, r: Vec<f64>) -> Bound<'py, PyArray2<f64>> {
     let n = l.len().min(r.len());
-    let mut flat = Vec::with_capacity(n * 2);
-    for i in 0..n {
-        flat.push(l[i]);
-        flat.push(r[i]);
-    }
+    let flat = py.allow_threads(move || {
+        let mut out = vec![0.0_f64; n * 2];
+        out.par_chunks_exact_mut(2)
+            .zip(l[..n].par_iter().zip(r[..n].par_iter()))
+            .for_each(|(dst, (&lv, &rv))| {
+                dst[0] = lv;
+                dst[1] = rv;
+            });
+        out
+    });
     PyArray1::from_vec_bound(py, flat)
         .reshape([n, 2])
         .expect("reshape (N,2)")
@@ -55,11 +107,16 @@ fn join_stereo_f64<'py>(py: Python<'py>, l: Vec<f64>, r: Vec<f64>) -> Bound<'py,
 
 fn join_stereo_f32<'py>(py: Python<'py>, l: Vec<f32>, r: Vec<f32>) -> Bound<'py, PyArray2<f32>> {
     let n = l.len().min(r.len());
-    let mut flat = Vec::with_capacity(n * 2);
-    for i in 0..n {
-        flat.push(l[i]);
-        flat.push(r[i]);
-    }
+    let flat = py.allow_threads(move || {
+        let mut out = vec![0.0_f32; n * 2];
+        out.par_chunks_exact_mut(2)
+            .zip(l[..n].par_iter().zip(r[..n].par_iter()))
+            .for_each(|(dst, (&lv, &rv))| {
+                dst[0] = lv;
+                dst[1] = rv;
+            });
+        out
+    });
     PyArray1::from_vec_bound(py, flat)
         .reshape([n, 2])
         .expect("reshape (N,2)")
@@ -412,24 +469,7 @@ fn fast_break_flat_runs<'py>(
     Ok(data.into_pyarray_bound(py))
 }
 
-#[pyfunction]
-#[pyo3(signature = (audio, sr=48000, orig_audio=None))]
-fn measure_qc_metrics<'py>(
-    py: Python<'py>,
-    audio: PyReadonlyArray2<'_, f64>,
-    sr: usize,
-    orig_audio: Option<PyReadonlyArray2<'_, f64>>,
-) -> PyResult<Bound<'py, PyDict>> {
-    let (l, r) = split_stereo_f64(&audio)?;
-    let orig_opt = match orig_audio {
-        Some(oa) => Some(split_stereo_f64(&oa)?),
-        None => None,
-    };
-    let qc = py.allow_threads(move || {
-        let orig_ref = orig_opt.as_ref().map(|(ol, or)| (ol.as_slice(), or.as_slice()));
-        mastering::measure_qc_metrics(&l, &r, sr, orig_ref)
-    });
-
+fn qc_metrics_to_pydict<'py>(py: Python<'py>, qc: &mastering::QcMetrics) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new_bound(py);
     d.set_item("peak_amplitude_db", qc.peak_amplitude_db)?;
     d.set_item("clipped_samples_l", qc.clipped_samples_l)?;
@@ -463,6 +503,150 @@ fn measure_qc_metrics<'py>(
     d.set_item("lr_dr_diff_db", qc.lr_dr_diff_db)?;
     d.set_item("qc_passed", qc.qc_passed)?;
     Ok(d)
+}
+
+#[pyfunction]
+#[pyo3(signature = (audio, sr=48000, orig_audio=None))]
+fn measure_qc_metrics<'py>(
+    py: Python<'py>,
+    audio: PyReadonlyArray2<'_, f64>,
+    sr: usize,
+    orig_audio: Option<PyReadonlyArray2<'_, f64>>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let (l, r) = split_stereo_f64(&audio)?;
+    let orig_opt = match orig_audio {
+        Some(oa) => Some(split_stereo_f64(&oa)?),
+        None => None,
+    };
+    let qc = py.allow_threads(move || {
+        let orig_ref = orig_opt.as_ref().map(|(ol, or)| (ol.as_slice(), or.as_slice()));
+        mastering::measure_qc_metrics(&l, &r, sr, orig_ref)
+    });
+    qc_metrics_to_pydict(py, &qc)
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    orig_audio,
+    sr_audio,
+    sr=48000,
+    export_sr=48000,
+    pcm16_quantize=false,
+    crossover_freq=10000.0,
+    high_lpf_cutoff=19500.0,
+    air_slope_db=-5.0,
+    deharsh_db=-1.6,
+    transient_boost=0.18,
+    mid_hpf=22.0,
+    side_hpf=130.0,
+    target_lufs=-8.5,
+    ceiling_dbtp=-1.00,
+    enable_limiting=true,
+    mastering_standard="club",
+    trim_silence=true,
+    beat_sec=None,
+    max_boost_db=18.0
+))]
+#[allow(clippy::too_many_arguments)]
+fn run_mastering_chain_native<'py>(
+    py: Python<'py>,
+    orig_audio: PyReadonlyArray2<'_, f64>,
+    sr_audio: PyReadonlyArray2<'_, f64>,
+    sr: usize,
+    export_sr: usize,
+    pcm16_quantize: bool,
+    crossover_freq: f64,
+    high_lpf_cutoff: f64,
+    air_slope_db: f64,
+    deharsh_db: f64,
+    transient_boost: f64,
+    mid_hpf: f64,
+    side_hpf: f64,
+    target_lufs: f64,
+    ceiling_dbtp: f64,
+    enable_limiting: bool,
+    mastering_standard: &str,
+    trim_silence: bool,
+    beat_sec: Option<f64>,
+    max_boost_db: f64,
+) -> PyResult<(Bound<'py, PyArray2<f64>>, f64, f64, Bound<'py, PyDict>)> {
+    let (ol, or) = split_stereo_f64(&orig_audio)?;
+    let (sl, sr_v) = split_stereo_f64(&sr_audio)?;
+    let cfg = mastering::MasteringChainConfig {
+        sr,
+        export_sr,
+        pcm16_quantize,
+        crossover_freq,
+        high_lpf_cutoff,
+        air_slope_db,
+        deharsh_db,
+        transient_boost,
+        mid_hpf,
+        side_hpf,
+        target_lufs,
+        ceiling_dbtp,
+        enable_limiting,
+        mastering_standard: mastering_standard.to_string(),
+        trim_silence,
+        beat_sec,
+        max_boost_db,
+    };
+    let res = py
+        .allow_threads(move || mastering::run_mastering_chain(&ol, &or, &sl, &sr_v, &cfg))
+        .map_err(PyRuntimeError::new_err)?;
+    let qc_dict = qc_metrics_to_pydict(py, &res.qc)?;
+    let out_arr = join_stereo_f64(py, res.left, res.right);
+    Ok((out_arr, res.trimmed_sec, res.orig_dur_sec, qc_dict))
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    input_audio,
+    orig_audio=None,
+    sr=48000,
+    export_sr=48000,
+    pcm16_quantize=false,
+    target_standard="club",
+    high_lpf_cutoff=19500.0,
+    trim_silence=true
+))]
+#[allow(clippy::too_many_arguments)]
+fn run_autofix_chain_native<'py>(
+    py: Python<'py>,
+    input_audio: PyReadonlyArray2<'_, f64>,
+    orig_audio: Option<PyReadonlyArray2<'_, f64>>,
+    sr: usize,
+    export_sr: usize,
+    pcm16_quantize: bool,
+    target_standard: &str,
+    high_lpf_cutoff: f64,
+    trim_silence: bool,
+) -> PyResult<(Bound<'py, PyArray2<f64>>, f64, f64, Bound<'py, PyDict>)> {
+    let (il, ir) = split_stereo_f64(&input_audio)?;
+    let orig_opt = match orig_audio {
+        Some(oa) => Some(split_stereo_f64(&oa)?),
+        None => None,
+    };
+    let std_str = target_standard.to_string();
+    let res = py
+        .allow_threads(move || {
+            let orig_ref = orig_opt.as_ref().map(|(ol, or)| (ol.as_slice(), or.as_slice()));
+            mastering::run_autofix_chain(
+                &il,
+                &ir,
+                orig_ref,
+                sr,
+                export_sr,
+                pcm16_quantize,
+                &std_str,
+                high_lpf_cutoff,
+                trim_silence,
+            )
+        })
+        .map_err(PyRuntimeError::new_err)?;
+    let qc_dict = qc_metrics_to_pydict(py, &res.qc)?;
+    let out_arr = join_stereo_f64(py, res.left, res.right);
+    Ok((out_arr, res.trimmed_sec, res.orig_dur_sec, qc_dict))
 }
 
 // =========================================================================
@@ -610,6 +794,8 @@ fn vexaldsp_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(find_trailing_silence_trim_len, m)?)?;
     m.add_function(wrap_pyfunction!(fast_break_flat_runs, m)?)?;
     m.add_function(wrap_pyfunction!(measure_qc_metrics, m)?)?;
+    m.add_function(wrap_pyfunction!(run_mastering_chain_native, m)?)?;
+    m.add_function(wrap_pyfunction!(run_autofix_chain_native, m)?)?;
     m.add_function(wrap_pyfunction!(find_coarse_offset_samples, m)?)?;
     m.add_function(wrap_pyfunction!(sub_sample_phase_lock, m)?)?;
     m.add_function(wrap_pyfunction!(extract_visual_sfx_residual, m)?)?;

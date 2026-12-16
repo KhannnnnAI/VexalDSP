@@ -215,6 +215,7 @@ public sealed partial class FullPipelineViewModel : ObservableObject
         TotalDdimSteps = p.DdimSteps;
         ModelName = p.ModelName;
         Root.UpdateAnalyzerMarkers(genreLpfHz: p.HighLpfCutoff);
+        Root.SyncLivePreviewFromGenre(p, SelectedMasteringStandard);
     }
 
     public async Task OnEngineBecameOnlineAsync()
@@ -422,7 +423,8 @@ public sealed partial class FullPipelineViewModel : ObservableObject
                 autoSelect: preferredSlot,
                 peaks: res.OutputPeaks.Count > 0 ? res.OutputPeaks : null);
 
-            Root.StatusBannerMessage = "RENDER COMPLETE — Đã nạp A (Orig) / B (48k SR) / C (Master) + mở sang tab TEST để soi 6 đồng hồ!";
+            Root.UpdateSlotLoudnessFromRender(res.OrigIntegratedLufs, res.SrIntegratedLufs, res.MasterIntegratedLufs);
+            Root.StatusBannerMessage = "RENDER COMPLETE — Đã nạp A (Orig) / B (48k SR) / C (Master) • Bật MATCH LUFS trên Topbar để A/B công bằng!";
             await Root.RefreshHealthSilentAsync();
         }
         catch (OperationCanceledException)

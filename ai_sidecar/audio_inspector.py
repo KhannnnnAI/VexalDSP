@@ -631,16 +631,163 @@ def deep_tempo_scan(
     }
 
 
+import copy
+import threading
+from collections import OrderedDict
+
+_INSPECT_CACHE_LOCK = threading.Lock()
+_INSPECT_CACHE: "OrderedDict[Tuple[str, int, int], Dict[str, Any]]" = OrderedDict()
+_INSPECT_CACHE_MAX = 16
+
+
+def extract_drop_tonal_features(file_path: Union[str, os.PathLike]) -> Dict[str, Any]:
+    """
+    Fast Drop-Window Spectral & Dynamic Signature Extractor (< 80 ms):
+      - Locates the loudest 15-second Drop segment (highest RMS).
+      - Computes Sub-to-Mid energy ratio (20-120 Hz vs 300-4000 Hz, in dB),
+        Spectral Centroid (Hz), and Drop Crest Factor (peak-to-RMS, in dB).
+      Used by suggest_genre_from_inspection() to disambiguate genres sharing identical BPM
+      (e.g., 128 BPM Dark Techno vs Groove House vs Bigroom EDM).
+    """
+    default_res = {
+        "available": False,
+        "sub_to_mid_db": 0.0,
+        "spectral_centroid_hz": 1800.0,
+        "drop_crest_db": 7.5,
+        "drop_start_sec": 0.0,
+    }
+    try:
+        # Load fast downsampled mono @ 22.05 kHz (sufficient for 20 Hz - 11 kHz spectral signature)
+        y_mono: Optional[np.ndarray] = None
+        sr = 22050
+        try:
+            import soundfile as sf
+            info = sf.info(str(file_path))
+            orig_sr = int(info.samplerate)
+            frames = int(info.frames)
+            if orig_sr > 0 and frames > 0:
+                step = max(1, int(round(orig_sr / 22050.0)))
+                data, _ = sf.read(str(file_path), dtype="float32", always_2d=True)
+                mono = np.mean(data, axis=1)
+                if step > 1:
+                    y_mono = mono[::step]
+                    sr = max(8000, orig_sr // step)
+                else:
+                    y_mono = mono
+                    sr = orig_sr
+        except Exception:
+            y_mono = None
+
+        if y_mono is None:
+            y_mono, sr = librosa.load(str(file_path), sr=22050, mono=True)
+
+        n = len(y_mono)
+        if n < max(sr, 4096):
+            return default_res
+
+        # Find loudest 15s Drop window via 1-second RMS blocks
+        blk = sr
+        n_blks = n // blk
+        win_blks = min(15, max(1, n_blks))
+        if n_blks >= 2:
+            trimmed = y_mono[: n_blks * blk].reshape(n_blks, blk)
+            blk_e = np.mean(trimmed * trimmed, axis=1)
+            if n_blks > win_blks:
+                cs = np.concatenate([[0.0], np.cumsum(blk_e)])
+                win_e = (cs[win_blks:] - cs[:-win_blks]) / float(win_blks)
+                best_idx = int(np.argmax(win_e))
+            else:
+                best_idx = 0
+            start_samp = best_idx * blk
+            end_samp = min(n, start_samp + win_blks * blk)
+            drop_seg = y_mono[start_samp:end_samp].astype(np.float64, copy=False)
+            drop_start_sec = float(best_idx)
+        else:
+            drop_seg = y_mono.astype(np.float64, copy=False)
+            drop_start_sec = 0.0
+
+        rms = float(np.sqrt(np.mean(drop_seg * drop_seg) + 1e-12))
+        peak = float(np.max(np.abs(drop_seg)) + 1e-12)
+        if rms < 1e-6:
+            return default_res
+        drop_crest_db = float(20.0 * np.log10(peak / rms))
+
+        # Welch-like averaged magnitude spectrum on Drop segment (4096-pt FFT, 50% hop)
+        n_fft = 4096
+        hop = 2048
+        if len(drop_seg) < n_fft:
+            padded = np.zeros(n_fft, dtype=np.float64)
+            padded[: len(drop_seg)] = drop_seg
+            drop_seg = padded
+        n_frames = min(48, max(1, (len(drop_seg) - n_fft) // hop + 1))
+        step_f = max(1, ((len(drop_seg) - n_fft) // hop + 1) // n_frames)
+        win = np.hanning(n_fft)
+        pwr_acc = np.zeros(n_fft // 2 + 1, dtype=np.float64)
+        cnt = 0
+        for fi in range(0, (len(drop_seg) - n_fft) // hop + 1, step_f):
+            seg = drop_seg[fi * hop : fi * hop + n_fft] * win
+            spec = np.fft.rfft(seg)
+            pwr_acc += (spec.real * spec.real + spec.imag * spec.imag)
+            cnt += 1
+        pwr = pwr_acc / max(cnt, 1)
+        freqs = np.fft.rfftfreq(n_fft, d=1.0 / float(sr))
+
+        sub_mask = (freqs >= 24.0) & (freqs <= 120.0)
+        mid_mask = (freqs >= 300.0) & (freqs <= 4000.0)
+        sub_e = float(np.sum(pwr[sub_mask])) + 1e-18
+        mid_e = float(np.sum(pwr[mid_mask])) + 1e-18
+        sub_to_mid_db = float(10.0 * np.log10(sub_e / mid_e))
+
+        mag = np.sqrt(pwr + 1e-18)
+        band_mask = (freqs >= 40.0) & (freqs <= min(10000.0, sr * 0.48))
+        mag_b = mag[band_mask]
+        freq_b = freqs[band_mask]
+        centroid_hz = float(np.sum(freq_b * mag_b) / (np.sum(mag_b) + 1e-12))
+
+        return {
+            "available": True,
+            "sub_to_mid_db": round(sub_to_mid_db, 2),
+            "spectral_centroid_hz": round(centroid_hz, 1),
+            "drop_crest_db": round(drop_crest_db, 2),
+            "drop_start_sec": round(drop_start_sec, 1),
+        }
+    except Exception:
+        return default_res
+
+
 def inspect_audio_file(file_path: Union[str, os.PathLike]) -> Dict[str, Any]:
     """
-    Run full Deep Audio Inspection (File Specs + Multi-Pass BPM & Tempo Drift Scan).
+    Run full Deep Audio Inspection (File Specs + Multi-Pass BPM & Tempo Drift Scan + Drop Tonal Signature)
+    with mtime+size keyed in-memory LRU caching so Render reuses drag-and-drop inspection.
     """
+    abs_p = os.path.abspath(str(file_path))
+    cache_key: Optional[Tuple[str, int, int]] = None
+    try:
+        st = os.stat(abs_p)
+        cache_key = (abs_p.lower(), int(st.st_mtime_ns), int(st.st_size))
+        with _INSPECT_CACHE_LOCK:
+            cached = _INSPECT_CACHE.get(cache_key)
+            if cached is not None:
+                _INSPECT_CACHE.move_to_end(cache_key)
+                return copy.deepcopy(cached)
+    except OSError:
+        cache_key = None
+
     specs = extract_file_specs(file_path)
     tempo = deep_tempo_scan(file_path)
-    return {
+    tonal = extract_drop_tonal_features(file_path)
+    result = {
         "specs": specs,
         "tempo": tempo,
+        "tonal": tonal,
     }
+    if cache_key is not None:
+        with _INSPECT_CACHE_LOCK:
+            _INSPECT_CACHE[cache_key] = copy.deepcopy(result)
+            _INSPECT_CACHE.move_to_end(cache_key)
+            while len(_INSPECT_CACHE) > _INSPECT_CACHE_MAX:
+                _INSPECT_CACHE.popitem(last=False)
+    return result
 
 
 def compute_bar_aligned_chunk_params(

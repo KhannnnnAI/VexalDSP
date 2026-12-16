@@ -20,9 +20,7 @@ import re
 from datetime import datetime
 from typing import Dict, Optional, Tuple, Union
 
-import librosa
 import numpy as np
-import pyloudnorm as pyln
 import scipy.ndimage as ndimage
 import scipy.signal as signal
 import soundfile as sf
@@ -114,6 +112,13 @@ def load_audio_stereo_48k(path_or_array: Union[str, os.PathLike, np.ndarray], sr
             data, file_sr = sf.read(path_str, always_2d=True, dtype="float64")
             return ensure_stereo_48k(data, orig_sr=file_sr, target_sr=sr)
         except Exception:
+            if _HAS_RUST_DSP and hasattr(_rust_dsp, "decode_audio_stereo"):
+                try:
+                    st_f32, dec_sr, _, _, _ = _rust_dsp.decode_audio_stereo(path_str)
+                    return ensure_stereo_48k(st_f32, orig_sr=int(dec_sr), target_sr=sr)
+                except Exception:
+                    pass
+            import librosa
             data, file_sr = librosa.load(path_str, sr=sr, mono=False)
             return ensure_stereo_48k(data, orig_sr=file_sr, target_sr=sr)
     return ensure_stereo_48k(path_or_array, orig_sr=sr, target_sr=sr)
@@ -289,43 +294,69 @@ def repair_sr_spectral_continuity(
     # Gentle Nyquist rolloff only above 23.2 kHz
     nyq_taper_db = np.where(f_hi > 23200.0, -3.0 * ((f_hi - 23200.0) / 1000.0) ** 2, 0.0).astype(np.float32)[:, None]
     goal_curve_db = (env_anc_db[None, :] + target_rel_db + nyq_taper_db).astype(np.float32)
-    trigger_curve_db = (goal_curve_db - 1.2).astype(np.float32)
+    # Raised hole trigger threshold (1.2 dB -> 2.5 dB) to leave healthy organic frames untouched
+    trigger_curve_db = (goal_curve_db - 2.5).astype(np.float32)
 
     fill_lo = max(16000.0, safe_xover + 1000.0)
     fill_hi = min(23850.0, nyq * 0.994)
     freq_fill_w = np.clip((f_hi - fill_lo) / 1400.0, 0.0, 1.0)
     freq_fill_w = (0.5 * (1.0 - np.cos(np.pi * freq_fill_w)) * np.where(f_hi <= fill_hi, 1.0, 0.0)).astype(np.float32)[:, None]
 
-    deficit_db = (trigger_curve_db - smooth_after_db) * active_gate * freq_fill_w
+    # Tonality / Spectral Flatness Gate on 8–12 kHz: suppresses hole-filling on pure solo vocals / sine leads
+    # so metallic harmonic artifacts are NEVER synthesized!
+    m_oct = (freqs >= 8000.0) & (freqs <= 12000.0)
+    if np.any(m_oct):
+        oct_pow = (0.5 * (np.abs(Z_l[m_oct, :]) ** 2 + np.abs(Z_r[m_oct, :]) ** 2) + 1e-18).astype(np.float32)
+        geo_mean = np.exp(np.mean(np.log(oct_pow), axis=0))
+        arith_mean = np.mean(oct_pow, axis=0) + 1e-18
+        flatness = (geo_mean / arith_mean).astype(np.float32)
+        tonal_gate = np.clip((flatness - 0.08) / 0.14, 0.0, 1.0).astype(np.float32)[None, :]
+    else:
+        tonal_gate = np.ones((1, Zl_hi.shape[1]), dtype=np.float32)
+
+    deficit_db = (trigger_curve_db - smooth_after_db) * active_gate * freq_fill_w * tonal_gate
     fill_mask = deficit_db > 0.5
 
     if np.any(fill_mask):
-        # Source octave-below bins `f / 2` from full Z_l / Z_r (8.0 - 11.9 kHz: transient-locked harmonics!)
+        # Extract ONLY the smooth spectral envelope of octave-below (8–12 kHz) without rigid phase cloning!
         src_bins = np.clip(np.round((f_hi / (sr / n_fft)) * 0.5).astype(np.int64), 1, len(freqs) - 1)
-        H_l = Z_l[src_bins, :]
-        H_r = Z_r[src_bins, :]
+        env_l = ndimage.uniform_filter(np.abs(Z_l[src_bins, :]).astype(np.float32), size=(5, 3), mode="nearest")
+        env_r = ndimage.uniform_filter(np.abs(Z_r[src_bins, :]).astype(np.float32), size=(5, 3), mode="nearest")
 
-        # Exact unit-power stereo-coherent organic air texture (L/R corr ~+0.65, 0.00 dB gain bias!)
+        # Nonlinear half-wave rectified harmonic air from 8–12 kHz band + pink-sloped stereo-coherent texture
+        sos_8_12 = signal.butter(2, [8000.0 / nyq, min(12000.0, nyq * 0.85) / nyq], btype="bandpass", output="sos")
+        b8_l = signal.sosfilt(sos_8_12, s_l).astype(np.float32)
+        b8_r = signal.sosfilt(sos_8_12, s_r).astype(np.float32)
+        # Half-wave rectification creates natural even harmonics (2f) without rigid comb phase locking
+        rect_l = np.maximum(0.0, b8_l) - np.mean(np.maximum(0.0, b8_l))
+        rect_r = np.maximum(0.0, b8_r) - np.mean(np.maximum(0.0, b8_r))
+        _, _, Z_nl_l = signal.stft(rect_l, fs=sr, window="hann", nperseg=n_fft, noverlap=n_fft - hop, boundary="zeros", padded=True)
+        _, _, Z_nl_r = signal.stft(rect_r, fs=sr, window="hann", nperseg=n_fft, noverlap=n_fft - hop, boundary="zeros", padded=True)
+        nl_l = Z_nl_l[hi_start:, :]
+        nl_r = Z_nl_r[hi_start:, :]
+        nl_phase_l = (nl_l / (np.abs(nl_l) + 1e-12)).astype(np.complex64)
+        nl_phase_r = (nl_r / (np.abs(nl_r) + 1e-12)).astype(np.complex64)
+
+        # Pink-sloped stereo-coherent organic air texture (L/R corr ~+0.68)
         rng = np.random.default_rng(48000)
         phi_mid = rng.uniform(-np.pi, np.pi, size=Zl_hi.shape).astype(np.float32)
-        phi_diff = rng.uniform(-0.7, 0.7, size=Zl_hi.shape).astype(np.float32)
-        tex_l = np.exp(1j * (phi_mid + phi_diff)).astype(np.complex64)
-        tex_r = np.exp(1j * (phi_mid - phi_diff)).astype(np.complex64)
+        phi_diff = rng.uniform(-0.65, 0.65, size=Zl_hi.shape).astype(np.float32)
+        pink_w = np.sqrt(16000.0 / np.maximum(f_hi, 8000.0)).astype(np.float32)[:, None]
+        tex_l = (np.exp(1j * (phi_mid + phi_diff)) * pink_w).astype(np.complex64)
+        tex_r = (np.exp(1j * (phi_mid - phi_diff)) * pink_w).astype(np.complex64)
 
-        mag_hl = (np.abs(H_l) + 1e-12).astype(np.float32)
-        mag_hr = (np.abs(H_r) + 1e-12).astype(np.float32)
-        raw_l = (0.55 * (H_l / mag_hl) + 0.45 * tex_l) * mag_hl
-        raw_r = (0.55 * (H_r / mag_hr) + 0.45 * tex_r) * mag_hr
+        raw_l = (0.42 * nl_phase_l + 0.58 * tex_l) * env_l
+        raw_r = (0.42 * nl_phase_r + 0.58 * tex_r) * env_r
         # Normalize combined exciter to exact unit linear power!
         exc_pow = ndimage.uniform_filter((0.5 * (np.abs(raw_l) ** 2 + np.abs(raw_r) ** 2) + 1e-18).astype(np.float32), size=(9, 15), mode="nearest")
         inv_rms = (1.0 / np.sqrt(exc_pow + 1e-18)).astype(np.float32)
         exc_l = raw_l * inv_rms
         exc_r = raw_r * inv_rms
 
-        # Equal-power fill right up to `goal_curve_db` (matches healthy p75 seamlessly!)
+        # Equal-power fill right up to `goal_curve_db`
         goal_pow = (10.0 ** (goal_curve_db / 10.0)).astype(np.float32)
         needed_pow = np.maximum(0.0, goal_pow - smooth_after_pow)
-        blend_w = (np.clip((deficit_db - 0.5) / 2.0, 0.0, 1.0) * active_gate * freq_fill_w).astype(np.float32)
+        blend_w = (np.clip((deficit_db - 0.5) / 2.2, 0.0, 1.0) * active_gate * freq_fill_w * tonal_gate).astype(np.float32)
         fill_amp = np.sqrt(needed_pow) * blend_w
 
         Zl_hi = Zl_hi + exc_l * fill_amp
@@ -1042,6 +1073,7 @@ def measure_drop_short_term_lufs(audio: np.ndarray, sr: int = TARGET_SR) -> Tupl
     if _HAS_RUST_DSP:
         int_lufs, drop_lufs = _rust_dsp.measure_lufs_and_drop(stereo, int(sr))
         return float(int_lufs), float(drop_lufs), np.array([drop_lufs], dtype=np.float64)
+    import pyloudnorm as pyln
     meter = pyln.Meter(sr)
 
     min_samples = int(0.45 * sr)
@@ -1329,7 +1361,8 @@ def apply_club_limiting(
         return master
 
     is_stage = std_key in ("stage", "festival")
-    is_streaming = std_key in ("streaming", "strict_true_peak")
+    is_streaming_norm = std_key in ("streaming_norm", "spotify")
+    is_streaming = is_streaming_norm or std_key in ("streaming", "streaming_loud", "strict_true_peak")
     is_club = not is_stage and not is_streaming
 
     eff_ceiling = min(float(ceiling_dbtp), -0.38 if is_stage else -1.02)
@@ -1341,68 +1374,66 @@ def apply_club_limiting(
     if is_club:
         work = apply_low_mid_transient_shaper(work, sr=sr, attack_boost_db=1.5)
 
-    glue_gr = 1.5 if is_stage else (1.2 if is_club else 0.8)
+    glue_gr = 1.5 if is_stage else (1.2 if is_club else (0.5 if is_streaming_norm else 0.8))
     glued = _bus_glue_compressor(work, sr=sr, ratio=2.0, attack_ms=30.0, release_ms=100.0, target_gr_db=glue_gr)
     base_int, base_drop, _ = measure_drop_short_term_lufs(glued, sr=sr)
     if not np.isfinite(base_drop) or base_drop <= -60.0:
         base_drop = -14.0
     gap = float(np.clip(base_drop - base_int, 0.0, 5.0))
 
+    use_int = is_club or is_streaming_norm
     desired_int_club = float(np.clip(target_lufs, -8.9, -8.1))
     if is_club:
-        desired_drop = float(np.clip(desired_int_club + gap, -8.8, -5.8))
+        desired_target = desired_int_club
+    elif is_streaming_norm:
+        desired_target = float(np.clip(target_lufs, -16.0, -12.0))
     elif is_stage:
-        desired_drop = float(np.clip(target_lufs, -5.5, -4.55))
-        if desired_drop - gap < -6.35:
-            desired_drop = float(np.clip(-6.15 + gap, -5.55, -4.45))
+        desired_target = float(np.clip(target_lufs, -5.5, -4.55))
+        if desired_target - gap < -6.35:
+            desired_target = float(np.clip(-6.15 + gap, -5.55, -4.45))
     else:
-        desired_drop = float(np.clip(target_lufs, -16.0, -5.5))
+        desired_target = float(np.clip(target_lufs, -14.0, -5.5))
 
     nyq = 0.5 * float(sr)
     sos_post = None
     if post_lpf_hz is not None and 8000.0 < float(post_lpf_hz) < nyq * 0.965:
         safe_hz = float(np.clip(float(post_lpf_hz), 8000.0, nyq * 0.965))
-        order_lpf = 1 if safe_hz <= 20000.0 else (3 if safe_hz <= 21500.0 else 4)
+        order_lpf = 2 if safe_hz <= 20000.0 else (3 if safe_hz <= 21500.0 else 4)
         sos_post = signal.butter(order_lpf, safe_hz / nyq, btype="low", output="sos")
 
-    clip_split_db = 0.95 if is_stage else 2.60
-    lim_rel_ms = 14.0 if is_stage else 32.0
+    clip_split_db = 0.95 if is_stage else (3.50 if is_streaming_norm else 2.60)
+    lim_rel_ms = 14.0 if is_stage else (45.0 if is_streaming_norm else 32.0)
     lim_la_ms = 0.8 if is_stage else 1.2
     boost_cap = max(float(max_boost_db), 18.0)
-    drive_db = float(np.clip((desired_int_club - base_int) if is_club else (desired_drop - base_drop), -14.0, boost_cap))
+    drive_db = float(np.clip((desired_target - base_int) if use_int else (desired_target - base_drop), -18.0, boost_cap))
 
+    # Fast Python/SciPy Fallback Protection (4x oversampling, causal sosfilt, max 3 iterations -> zero UI timeout!)
+    print("[Fallback Warning] Đang chạy nhánh Python/SciPy dự phòng (4x OS, tối đa 3 vòng) vì chưa nạp vexaldsp_native.pyd.")
     best = glued
     best_err = float("inf")
     prev_d, prev_v = None, None
 
-    for it in range(7):
+    for it in range(3):
         driven = glued * (10.0 ** (drive_db / 20.0))
         clip_lin = 10.0 ** ((eff_ceiling + clip_split_db) / 20.0)
-        stage = _oversampled_hard_clipper(driven, ceiling_lin=clip_lin, oversample=8, knee_softness=0.08, sr=sr)
+        stage = _oversampled_hard_clipper(driven, ceiling_lin=clip_lin, oversample=4, knee_softness=0.08, sr=sr)
         if sos_post is not None:
-            stage = signal.sosfiltfilt(sos_post, stage, axis=0)
+            stage = signal.sosfilt(sos_post, stage, axis=0)
         limited = _true_peak_brickwall_limiter(stage, ceiling_dbtp=eff_ceiling, lookahead_ms=lim_la_ms, release_ms=lim_rel_ms, sr=sr)
         cur_int, cur_drop, _ = measure_drop_short_term_lufs(limited, sr=sr)
         if not np.isfinite(cur_drop):
             best = limited
             break
 
-        err = abs((desired_int_club - cur_int) if is_club else (desired_drop - cur_drop))
-        if is_club:
-            err += 14.0 * max(0.0, -9.0 - cur_int) + 14.0 * max(0.0, cur_int - -8.0)
-        elif is_stage:
-            err += 10.0 * max(0.0, -6.45 - cur_int) + 10.0 * max(0.0, cur_int - -4.55)
+        cur_metric = cur_int if use_int else cur_drop
+        t_err = desired_target - cur_metric
+        err = abs(t_err)
 
         if err < best_err:
             best_err = err
             best = limited
 
-        cur_metric = cur_int if is_club else cur_drop
-        t_err = (desired_int_club - cur_int) if is_club else (desired_drop - cur_drop)
-
-        if abs(t_err) <= 0.18 and best_err < 0.35:
-            break
-        if it == 6:
+        if abs(t_err) <= 0.20 or it == 2:
             break
 
         if prev_d is not None and prev_v is not None and abs(drive_db - prev_d) > 0.08 and abs(cur_metric - prev_v) > 0.04:
@@ -1411,7 +1442,7 @@ def apply_club_limiting(
         else:
             step = float(np.clip(t_err * 1.10, -5.0, 5.0))
         prev_d, prev_v = drive_db, cur_metric
-        drive_db = float(np.clip(drive_db + step, -14.0, boost_cap))
+        drive_db = float(np.clip(drive_db + step, -18.0, boost_cap))
 
     best = best - np.mean(best, axis=0, keepdims=True)
     return best
@@ -1771,6 +1802,7 @@ def run_edm_mastering_postprocess(
     mastering_standard: Optional[str] = None,
     trim_silence: bool = True,
     beat_sec: Optional[float] = None,
+    skip_sr_repair: bool = False,
 ) -> Tuple[np.ndarray, Dict[str, Union[float, bool]], str]:
     """
     Execute the complete 6-Stage Phase 2 Genre-Calibrated Mastering & Post-Processing Pipeline:
@@ -1786,13 +1818,16 @@ def run_edm_mastering_postprocess(
     genre_name = prof["name"] if prof else None
 
     eff_std = str(mastering_standard or (prof.get("mastering_standard") if prof else "club")).strip().lower()
-    if eff_std not in ("club", "stage", "festival", "streaming", "anyma_club"):
+    if eff_std not in ("club", "stage", "festival", "streaming", "streaming_loud", "streaming_norm", "spotify", "anyma_club"):
         eff_std = "club"
     is_stage_std = eff_std in ("stage", "festival")
+    is_stream_norm = eff_std in ("streaming_norm", "spotify")
     is_club_std = eff_std == "club"
 
-    default_lufs = -5.0 if is_stage_std else (-8.5 if is_club_std else float(prof["target_lufs"] if prof else -9.0))
+    default_lufs = -5.0 if is_stage_std else (-14.0 if is_stream_norm else (-8.5 if is_club_std else float(prof["target_lufs"] if prof else -9.0)))
     eff_lufs = float(target_lufs) if target_lufs is not None else float(prof["target_lufs"] if prof else default_lufs)
+    if is_stream_norm and target_lufs is None:
+        eff_lufs = -14.0
     eff_lpf = float(high_lpf_cutoff) if high_lpf_cutoff is not None else float(prof["high_lpf_cutoff"] if prof else 19500.0)
     eff_mid_hpf = float(mid_hpf) if mid_hpf is not None else float(prof["mid_hpf"] if prof else 22.0)
     default_side = 130.0 if is_club_std else (120.0 if is_stage_std else 95.0)
@@ -1813,143 +1848,192 @@ def run_edm_mastering_postprocess(
     orig_st = orig_st[:min_len]
     sr_st = sr_st[:min_len]
 
-    # Stage 0: Extended-Mix-Safe Trailing Silence Trim (NEVER trims DJ Extended Mix Outros!)
-    trimmed_sec = 0.0
-    trim_status_msg = "Tắt Auto-Trim (giữ nguyên độ dài gốc)"
-    if trim_silence:
-        orig_st, trimmed_sec, trim_status_msg = trim_trailing_silence_safe(
-            orig_st,
-            sr=sr,
-            rms_threshold_db=-65.0,
-            peak_threshold_db=-58.0,
-            keep_tail_sec=1.5,
-            min_excess_silence_sec=2.0,
-            fade_out_ms=50.0,
-            beat_sec=beat_sec,
+    # Fast Unified One-Shot Rust Native Mastering Chain (0 intermediate PyO3 copies / GIL locks!)
+    if _HAS_RUST_DSP and hasattr(_rust_dsp, "run_mastering_chain_native"):
+        if not skip_sr_repair:
+            sr_st = repair_sr_spectral_continuity(
+                sr_st,
+                orig_audio=orig_st,
+                sr=sr,
+                crossover_hz=float(crossover_freq),
+                protect_headroom=False,
+            )
+        print(
+            f">>> [RUST ONE-SHOT MASTERING] FIR ({crossover_freq:.0f} Hz) | LPF {eff_lpf/1000:.1f} kHz | "
+            f"HPF {eff_mid_hpf:.0f} Hz | Side Mono <{eff_side_hpf:.0f} Hz | {eff_std.upper()} {eff_lufs:.1f} LUFS "
+            f"(≤ {eff_ceiling:.2f} dBTP)..."
         )
-        if trimmed_sec > 0.05:
-            sr_st = sr_st[: len(orig_st)].copy()
-            fade_n = min(len(sr_st) // 4, max(16, int(round(0.050 * sr))))
-            t_fade = np.linspace(0.0, 1.0, fade_n, dtype=np.float64)
-            sr_st[-fade_n:] *= (0.5 * (1.0 + np.cos(np.pi * t_fade)))[:, None]
-        print(f">>> 0. Auto-Trim Đuôi Tĩnh (Extended-Mix-Safe): {trim_status_msg}")
+        cur_sr = int(export_sr) if int(export_sr) in (44100, 48000) else int(sr)
+        master_audio, trimmed_sec, orig_dur_sec, qc_metrics = _rust_dsp.run_mastering_chain_native(
+            orig_st,
+            sr_st,
+            sr=int(sr),
+            export_sr=cur_sr,
+            pcm16_quantize=(export_subtype == "PCM_16"),
+            crossover_freq=float(crossover_freq),
+            high_lpf_cutoff=float(eff_lpf),
+            air_slope_db=float(eff_air_slope),
+            deharsh_db=float(eff_deharsh),
+            transient_boost=float(eff_transient),
+            mid_hpf=float(eff_mid_hpf),
+            side_hpf=float(eff_side_hpf),
+            target_lufs=float(eff_lufs),
+            ceiling_dbtp=float(eff_ceiling),
+            enable_limiting=bool(enable_limiting),
+            mastering_standard=str(eff_std),
+            trim_silence=bool(trim_silence),
+            beat_sec=float(beat_sec) if (beat_sec is not None and float(beat_sec) > 0.25) else None,
+            max_boost_db=18.0,
+        )
+        trimmed_sec = float(trimmed_sec)
+        new_dur_sec = len(master_audio) / float(max(1, cur_sr))
+        if not trim_silence:
+            trim_status_msg = "Tắt Auto-Trim (giữ nguyên độ dài gốc)"
+        elif trimmed_sec > 0.05:
+            trim_status_msg = (
+                f"Đã cắt gọn {trimmed_sec:.2f}s khoảng lặng số chết (≤ -65 dBFS), "
+                f"giữ tail 1.5s ({orig_dur_sec:.2f}s ➔ {new_dur_sec:.2f}s)"
+            )
+        else:
+            trim_status_msg = f"Bảo toàn 100% Extended Mix Outro / Reverb tail — không cắt ({orig_dur_sec:.2f}s)"
+        qc_metrics = dict(qc_metrics)
+    else:
+        # Stage 0: Extended-Mix-Safe Trailing Silence Trim (NEVER trims DJ Extended Mix Outros!)
+        trimmed_sec = 0.0
+        trim_status_msg = "Tắt Auto-Trim (giữ nguyên độ dài gốc)"
+        if trim_silence:
+            orig_st, trimmed_sec, trim_status_msg = trim_trailing_silence_safe(
+                orig_st,
+                sr=sr,
+                rms_threshold_db=-65.0,
+                peak_threshold_db=-58.0,
+                keep_tail_sec=1.5,
+                min_excess_silence_sec=2.0,
+                fade_out_ms=50.0,
+                beat_sec=beat_sec,
+            )
+            if trimmed_sec > 0.05:
+                sr_st = sr_st[: len(orig_st)].copy()
+                fade_n = min(len(sr_st) // 4, max(16, int(round(0.050 * sr))))
+                t_fade = np.linspace(0.0, 1.0, fade_n, dtype=np.float64)
+                sr_st[-fade_n:] *= (0.5 * (1.0 + np.cos(np.pi * t_fade)))[:, None]
+            print(f">>> 0. Auto-Trim Đuôi Tĩnh (Extended-Mix-Safe): {trim_status_msg}")
 
-    # Layer 3/4 Safety: Ensure SR high-band is 100% continuous (no 18-19.5 kHz bulge, no 20-24 kHz holes)
-    sr_st = repair_sr_spectral_continuity(
-        sr_st,
-        orig_audio=orig_st,
-        sr=sr,
-        crossover_hz=float(crossover_freq),
-        protect_headroom=False,
-    )
+        # Layer 3/4 Safety: Ensure SR high-band is 100% continuous (skip if Phase 1B already repaired it!)
+        if not skip_sr_repair:
+            sr_st = repair_sr_spectral_continuity(
+                sr_st,
+                orig_audio=orig_st,
+                sr=sr,
+                crossover_hz=float(crossover_freq),
+                protect_headroom=False,
+            )
 
-    print(
-        f">>> 1. Tách ghép FIR Linear-Phase ({crossover_freq:.0f} Hz) | LPF {eff_lpf:.0f} Hz (12dB/oct) | "
-        f"Air Slope {eff_air_slope:+.1f} dB | De-Harsh {eff_deharsh:+.1f} dB | Snap {eff_transient:.2f}..."
-    )
-    merged = linear_phase_crossover_merge(
-        orig_st,
-        sr_st,
-        crossover_freq=crossover_freq,
-        sr=sr,
-        numtaps=1025,
-        clean_artifacts=True,
-        high_cutoff=eff_lpf,
-        air_slope_db=eff_air_slope,
-        deharsh_db=eff_deharsh,
-        transient_boost=eff_transient,
-    )
+        print(
+            f">>> 1. Tách ghép FIR Linear-Phase ({crossover_freq:.0f} Hz) | LPF {eff_lpf:.0f} Hz (12dB/oct) | "
+            f"Air Slope {eff_air_slope:+.1f} dB | De-Harsh {eff_deharsh:+.1f} dB | Snap {eff_transient:.2f}..."
+        )
+        merged = linear_phase_crossover_merge(
+            orig_st,
+            sr_st,
+            crossover_freq=crossover_freq,
+            sr=sr,
+            numtaps=1025,
+            clean_artifacts=True,
+            high_cutoff=eff_lpf,
+            air_slope_db=eff_air_slope,
+            deharsh_db=eff_deharsh,
+            transient_boost=eff_transient,
+        )
 
-    # 1b. Closed-Loop AI High-Freq Harshness Guard (16-22 kHz vs 4-10 kHz & Delta vs Orig)
-    #     When user sets LPF >= 23.2 kHz (24 kHz Full Upscale Preservation), skip aggressive HF roll-off!
-    full_24k_preserve = eff_lpf >= 23200.0
-    orig_hf_ratio: Optional[float] = None
-    if _HAS_RUST_DSP and hasattr(_rust_dsp, "measure_ai_hf_ratio_db"):
-        orig_hf_ratio, _, _ = _rust_dsp.measure_ai_hf_ratio_db(orig_st, sr=int(sr))
-    if not full_24k_preserve:
-        merged = apply_ai_hf_ratio_guard(
+        # 1b. Closed-Loop AI High-Freq Harshness Guard (16-22 kHz vs 4-10 kHz & Delta vs Orig)
+        full_24k_preserve = eff_lpf >= 23200.0
+        orig_hf_ratio: Optional[float] = None
+        if _HAS_RUST_DSP and hasattr(_rust_dsp, "measure_ai_hf_ratio_db"):
+            orig_hf_ratio, _, _ = _rust_dsp.measure_ai_hf_ratio_db(orig_st, sr=int(sr))
+        if not full_24k_preserve:
+            merged = apply_ai_hf_ratio_guard(
+                merged,
+                sr=sr,
+                max_ratio_db=-8.5 if is_club_std else -7.8,
+                orig_ratio_db=orig_hf_ratio,
+                max_delta_db=3.0 if is_stage_std else 2.4,
+            )
+
+        lpf_label = "FULL 24.0 kHz (BYPASS)" if full_24k_preserve else f"LPF {eff_lpf/1000:.1f} kHz"
+        print(
+            f">>> 2. Pre-Master Cleanup (HPF {eff_mid_hpf:.0f} Hz 24dB/oct -> 0.00% DC | "
+            f"{lpf_label} | Side Mono <{eff_side_hpf:.0f} Hz | L/R Balance)..."
+        )
+        cleaned = apply_pre_master_cleanup(
             merged,
             sr=sr,
-            max_ratio_db=-8.5 if is_club_std else -7.8,
-            orig_ratio_db=orig_hf_ratio,
-            max_delta_db=3.0 if is_stage_std else 2.4,
+            hpf_hz=eff_mid_hpf,
+            lpf_hz=None if full_24k_preserve else eff_lpf,
+            side_hpf_hz=eff_side_hpf,
+            balance_lr=True,
+        )
+        sub_locked = apply_adaptive_phase_guard(
+            cleaned,
+            sr=sr,
+            mid_hpf=0.0,
+            side_hpf=eff_side_hpf,
+            min_sub_corr=0.92 if is_club_std else 0.85,
+            max_mono_loss_db=0.35,
+            min_full_corr=0.56,
         )
 
-    lpf_label = "FULL 24.0 kHz (BYPASS)" if full_24k_preserve else f"LPF {eff_lpf/1000:.1f} kHz"
-    print(
-        f">>> 2. Pre-Master Cleanup (HPF {eff_mid_hpf:.0f} Hz 24dB/oct -> 0.00% DC | "
-        f"{lpf_label} | Side Mono <{eff_side_hpf:.0f} Hz | L/R Balance)..."
-    )
-    cleaned = apply_pre_master_cleanup(
-        merged,
-        sr=sr,
-        hpf_hz=eff_mid_hpf,
-        lpf_hz=None if full_24k_preserve else eff_lpf,
-        side_hpf_hz=eff_side_hpf,
-        balance_lr=True,
-    )
-    sub_locked = apply_adaptive_phase_guard(
-        cleaned,
-        sr=sr,
-        mid_hpf=0.0,
-        side_hpf=eff_side_hpf,
-        min_sub_corr=0.92 if is_club_std else 0.85,
-        max_mono_loss_db=0.35,
-        min_full_corr=0.56,
-    )
+        # 2b. Tonal Shaping
+        print(">>> 2B. Tonal Shaping (Dynamic Mid De-Resonance 1.5–4 kHz + Analog Tube/Tape Exciter 3–12 kHz 12% Mix)...")
+        shaped = apply_midrange_dynamic_deresonance(sub_locked, sr=sr, max_cut_db=2.2)
+        shaped = apply_analog_harmonic_exciter(shaped, sr=sr, wet_mix=0.12 if is_club_std else 0.10)
 
-    # 2b. Tonal Shaping: Dynamic Midrange De-Resonance (1.5-4 kHz) + Analog Even-Harmonic Exciter (3-12 kHz)
-    print(">>> 2B. Tonal Shaping (Dynamic Mid De-Resonance 1.5–4 kHz + Analog Tube/Tape Exciter 3–12 kHz 12% Mix)...")
-    shaped = apply_midrange_dynamic_deresonance(sub_locked, sr=sr, max_cut_db=2.2)
-    shaped = apply_analog_harmonic_exciter(shaped, sr=sr, wet_mix=0.12 if is_club_std else 0.10)
-
-    # 3. Resample ONLY if export_sr != sr (default is native 48 kHz / 24-bit WAV!)
-    cur_sr = sr
-    proc_audio = shaped
-    if export_sr != sr:
-        print(f">>> 3. Chuyển đổi tần số mẫu: {sr} Hz ➔ {export_sr} Hz (Chuẩn {export_sr/1000:.1f}kHz)...")
-        if _HAS_RUST_DSP:
-            proc_audio = _rust_dsp.resample_stereo_f64(np.ascontiguousarray(shaped, dtype=np.float64), int(sr), int(export_sr))
-            orig_cmp = _rust_dsp.resample_stereo_f64(np.ascontiguousarray(orig_st, dtype=np.float64), int(sr), int(export_sr))
+        # 3. Resample ONLY if export_sr != sr
+        cur_sr = sr
+        proc_audio = shaped
+        if export_sr != sr:
+            print(f">>> 3. Chuyển đổi tần số mẫu: {sr} Hz ➔ {export_sr} Hz (Chuẩn {export_sr/1000:.1f}kHz)...")
+            if _HAS_RUST_DSP:
+                proc_audio = _rust_dsp.resample_stereo_f64(np.ascontiguousarray(shaped, dtype=np.float64), int(sr), int(export_sr))
+                orig_cmp = _rust_dsp.resample_stereo_f64(np.ascontiguousarray(orig_st, dtype=np.float64), int(sr), int(export_sr))
+            else:
+                gcd = np.gcd(int(sr), int(export_sr))
+                up = int(export_sr) // gcd
+                down = int(sr) // gcd
+                proc_audio = signal.resample_poly(shaped, up=up, down=down, axis=0)
+                orig_cmp = signal.resample_poly(orig_st, up=up, down=down, axis=0)
+            cur_sr = export_sr
         else:
-            gcd = np.gcd(int(sr), int(export_sr))
-            up = int(export_sr) // gcd
-            down = int(sr) // gcd
-            proc_audio = signal.resample_poly(shaped, up=up, down=down, axis=0)
-            orig_cmp = signal.resample_poly(orig_st, up=up, down=down, axis=0)
-        cur_sr = export_sr
-    else:
-        orig_cmp = orig_st
+            orig_cmp = orig_st
 
-    if enable_limiting:
-        eff_post_lpf = None if full_24k_preserve else eff_lpf
-        post_lpf_desc = "BYPASS (24.0 kHz Full)" if eff_post_lpf is None else f"{eff_post_lpf/1000:.1f} kHz"
-        print(
-            f">>> 4. Dynamic Mastering ({eff_std.upper()} -> {eff_lufs:.1f} LUFS | "
-            f"Strict True Peak ≤ {eff_ceiling:.2f} dBTP | Post-Clipper LPF {post_lpf_desc})..."
-        )
-        master_audio = apply_club_limiting(
-            proc_audio,
-            sr=cur_sr,
-            target_lufs=eff_lufs,
-            ceiling_dbtp=eff_ceiling,
-            true_peak_mode=eff_tp_mode,
-            max_tp_ceiling_dbtp=2.50,
-            mastering_standard=eff_std,
-            post_lpf_hz=eff_post_lpf,
-        )
-    else:
-        ceiling_lin = 10.0 ** (eff_ceiling / 20.0)
-        _, raw_tp = _measure_true_peak_per_sample_4x(proc_audio, sr=cur_sr)
-        master_audio = proc_audio * (ceiling_lin / max(raw_tp, 1e-6))
-        master_audio -= np.mean(master_audio, axis=0, keepdims=True)
+        if enable_limiting:
+            eff_post_lpf = None if full_24k_preserve else eff_lpf
+            post_lpf_desc = "BYPASS (24.0 kHz Full)" if eff_post_lpf is None else f"{eff_post_lpf/1000:.1f} kHz"
+            print(
+                f">>> 4. Dynamic Mastering ({eff_std.upper()} -> {eff_lufs:.1f} LUFS | "
+                f"Strict True Peak ≤ {eff_ceiling:.2f} dBTP | Post-Clipper LPF {post_lpf_desc})..."
+            )
+            master_audio = apply_club_limiting(
+                proc_audio,
+                sr=cur_sr,
+                target_lufs=eff_lufs,
+                ceiling_dbtp=eff_ceiling,
+                true_peak_mode=eff_tp_mode,
+                max_tp_ceiling_dbtp=2.50,
+                mastering_standard=eff_std,
+                post_lpf_hz=eff_post_lpf,
+            )
+        else:
+            ceiling_lin = 10.0 ** (eff_ceiling / 20.0)
+            _, raw_tp = _measure_true_peak_per_sample_4x(proc_audio, sr=cur_sr)
+            master_audio = proc_audio * (ceiling_lin / max(raw_tp, 1e-6))
+            master_audio -= np.mean(master_audio, axis=0, keepdims=True)
 
-    # Safe 16-bit PCM quantization (1-LSB TPDF dither + Anti-Flat + True Peak verification) ONLY when PCM_16 requested
-    if export_subtype == "PCM_16":
-        master_audio = _quantize_pcm16_safe(master_audio, ceiling_dbtp=eff_ceiling, sr=cur_sr)
+        if export_subtype == "PCM_16":
+            master_audio = _quantize_pcm16_safe(master_audio, ceiling_dbtp=eff_ceiling, sr=cur_sr)
 
-    print(">>> 5. Đo đạc chỉ số kiểm định chất lượng QC theo hồ sơ thể loại...")
-    qc_metrics = measure_qc_metrics(master_audio, sr=cur_sr, orig_audio=orig_cmp)
+        print(">>> 5. Đo đạc chỉ số kiểm định chất lượng QC theo hồ sơ thể loại...")
+        qc_metrics = measure_qc_metrics(master_audio, sr=cur_sr, orig_audio=orig_cmp)
     qc_metrics["genre_id"] = genre_id or "custom"
     qc_metrics["genre_name"] = genre_name or "Chuẩn Studio"
     qc_metrics["target_lpf_khz"] = round(eff_lpf / 1000.0, 1)
@@ -1958,6 +2042,14 @@ def run_edm_mastering_postprocess(
     qc_metrics["target_lufs"] = round(eff_lufs, 1)
     qc_metrics["trimmed_silence_sec"] = round(trimmed_sec, 2)
     qc_metrics["trim_status"] = trim_status_msg
+    # Fast in-RAM Integrated LUFS of Orig & SR for instant Loudness-Matched A/B/C!
+    try:
+        orig_int_lufs, _, _ = measure_drop_short_term_lufs(orig_st, sr=sr)
+        sr_int_lufs, _, _ = measure_drop_short_term_lufs(sr_st, sr=sr)
+        qc_metrics["orig_integrated_lufs"] = round(float(orig_int_lufs), 2)
+        qc_metrics["sr_integrated_lufs"] = round(float(sr_int_lufs), 2)
+    except Exception:
+        pass
 
     qc_md = format_qc_markdown(
         qc_metrics,
@@ -2020,8 +2112,10 @@ def run_standalone_qc_autofix(
     std_key = str(target_standard or "club").strip().lower()
     if std_key in ("stage", "festival"):
         std_key = "stage"
-    elif std_key == "streaming":
-        std_key = "streaming"
+    elif std_key in ("streaming_norm", "spotify"):
+        std_key = "streaming_norm"
+    elif std_key in ("streaming", "streaming_loud"):
+        std_key = "streaming_loud"
     else:
         std_key = "club"
 
@@ -2030,91 +2124,108 @@ def run_standalone_qc_autofix(
     eff_subtype = str(export_subtype) if export_subtype is not None else ("PCM_16" if eff_export_sr == 44100 else "PCM_24")
 
     audio_48k = load_audio_stereo_48k(in_abs, sr=TARGET_SR)
-    trimmed_sec = 0.0
-    trim_status = "Tắt Auto-Trim"
-    if trim_silence:
-        audio_48k, trimmed_sec, trim_status = trim_trailing_silence_safe(
-            audio_48k,
-            sr=TARGET_SR,
-            rms_threshold_db=-65.0,
-            peak_threshold_db=-58.0,
-            keep_tail_sec=1.5,
-            min_excess_silence_sec=2.0,
-            fade_out_ms=50.0,
-        )
-
-    orig_hf_ratio: Optional[float] = None
-    if orig_path and os.path.isfile(str(orig_path)):
-        orig_48k = load_audio_stereo_48k(str(orig_path), sr=TARGET_SR)
-        if _HAS_RUST_DSP and hasattr(_rust_dsp, "measure_ai_hf_ratio_db"):
-            orig_hf_ratio, _, _ = _rust_dsp.measure_ai_hf_ratio_db(orig_48k, sr=TARGET_SR)
-
     is_stage = std_key == "stage"
     is_streaming = std_key == "streaming"
     eff_lpf = float(high_lpf_cutoff) if high_lpf_cutoff is not None else (21500.0 if is_stage else 19500.0)
     full_24k_preserve = eff_lpf >= 23200.0
     eff_side_hpf = 120.0 if is_stage else (95.0 if is_streaming else 130.0)
 
-    # 1. AI High-Freq Ratio Guard (skipped when 24 kHz Full Upscale Preservation is active)
-    cleaned = audio_48k if full_24k_preserve else apply_ai_hf_ratio_guard(
-        audio_48k,
-        sr=TARGET_SR,
-        max_ratio_db=-7.8 if is_stage else -8.5,
-        orig_ratio_db=orig_hf_ratio,
-        max_delta_db=3.0 if is_stage else 2.4,
-    )
-
-    # 2. Pre-Master Cleanup (22 Hz 24dB/oct HPF -> 0.00% DC, optional LPF, Side HPF 130 Hz, L/R Balance)
-    cleaned = apply_pre_master_cleanup(
-        cleaned,
-        sr=TARGET_SR,
-        hpf_hz=22.0,
-        lpf_hz=None if full_24k_preserve else eff_lpf,
-        side_hpf_hz=eff_side_hpf,
-        balance_lr=True,
-    )
-    phase_safe = apply_adaptive_phase_guard(
-        cleaned,
-        sr=TARGET_SR,
-        mid_hpf=0.0,
-        side_hpf=eff_side_hpf,
-        min_sub_corr=0.92 if not is_stage else 0.85,
-        max_mono_loss_db=0.35,
-        min_full_corr=0.56,
-    )
-
-    # 2b. Tonal Shaping: Dynamic Midrange De-Resonance (1.5-4 kHz) + Analog Even-Harmonic Exciter (3-12 kHz)
-    shaped = apply_midrange_dynamic_deresonance(phase_safe, sr=TARGET_SR, max_cut_db=2.2)
-    shaped = apply_analog_harmonic_exciter(shaped, sr=TARGET_SR, wet_mix=0.10 if is_stage else 0.12)
-
-    # 3. Resample ONLY if target export rate != 48 kHz
-    if eff_export_sr != TARGET_SR:
-        if _HAS_RUST_DSP:
-            work = _rust_dsp.resample_stereo_f64(np.ascontiguousarray(shaped, dtype=np.float64), TARGET_SR, eff_export_sr)
+    if _HAS_RUST_DSP and hasattr(_rust_dsp, "run_autofix_chain_native"):
+        orig_48k = load_audio_stereo_48k(str(orig_path), sr=TARGET_SR) if (orig_path and os.path.isfile(str(orig_path))) else None
+        fixed, trimmed_sec, orig_dur_sec, qc = _rust_dsp.run_autofix_chain_native(
+            audio_48k,
+            orig_audio=orig_48k,
+            sr=TARGET_SR,
+            export_sr=eff_export_sr,
+            pcm16_quantize=(eff_subtype == "PCM_16"),
+            target_standard=std_key,
+            high_lpf_cutoff=eff_lpf,
+            trim_silence=bool(trim_silence),
+        )
+        trimmed_sec = float(trimmed_sec)
+        new_dur = len(fixed) / float(max(1, eff_export_sr))
+        if not trim_silence:
+            trim_status = "Tắt Auto-Trim"
+        elif trimmed_sec > 0.05:
+            trim_status = (
+                f"Đã cắt gọn {trimmed_sec:.2f}s khoảng lặng số chết (≤ -65 dBFS), "
+                f"giữ tail 1.5s ({orig_dur_sec:.2f}s ➔ {new_dur:.2f}s)"
+            )
         else:
-            gcd = np.gcd(TARGET_SR, eff_export_sr)
-            work = signal.resample_poly(shaped, up=eff_export_sr // gcd, down=TARGET_SR // gcd, axis=0)
+            trim_status = f"Bảo toàn 100% Extended Mix Outro / Reverb tail — không cắt ({orig_dur_sec:.2f}s)"
+        qc = dict(qc)
     else:
-        work = shaped
+        trimmed_sec = 0.0
+        trim_status = "Tắt Auto-Trim"
+        if trim_silence:
+            audio_48k, trimmed_sec, trim_status = trim_trailing_silence_safe(
+                audio_48k,
+                sr=TARGET_SR,
+                rms_threshold_db=-65.0,
+                peak_threshold_db=-58.0,
+                keep_tail_sec=1.5,
+                min_excess_silence_sec=2.0,
+                fade_out_ms=50.0,
+            )
 
-    # 4. Joint-Constraint Closed-Loop Mastering to exact Club DJ / Stage / Streaming standard
-    target_lufs = -5.0 if is_stage else (-9.0 if is_streaming else -8.5)
-    ceiling_dbtp = -0.38 if is_stage else -1.00
+        orig_hf_ratio: Optional[float] = None
+        if orig_path and os.path.isfile(str(orig_path)):
+            orig_48k = load_audio_stereo_48k(str(orig_path), sr=TARGET_SR)
+            if _HAS_RUST_DSP and hasattr(_rust_dsp, "measure_ai_hf_ratio_db"):
+                orig_hf_ratio, _, _ = _rust_dsp.measure_ai_hf_ratio_db(orig_48k, sr=TARGET_SR)
 
-    fixed = apply_club_limiting(
-        work,
-        target_lufs=target_lufs,
-        ceiling_dbtp=ceiling_dbtp,
-        sr=eff_export_sr,
-        max_boost_db=20.0,
-        true_peak_mode="strict_true_peak",
-        mastering_standard=std_key,
-        post_lpf_hz=None if full_24k_preserve else eff_lpf,
-    )
+        cleaned = audio_48k if full_24k_preserve else apply_ai_hf_ratio_guard(
+            audio_48k,
+            sr=TARGET_SR,
+            max_ratio_db=-7.8 if is_stage else -8.5,
+            orig_ratio_db=orig_hf_ratio,
+            max_delta_db=3.0 if is_stage else 2.4,
+        )
+        cleaned = apply_pre_master_cleanup(
+            cleaned,
+            sr=TARGET_SR,
+            hpf_hz=22.0,
+            lpf_hz=None if full_24k_preserve else eff_lpf,
+            side_hpf_hz=eff_side_hpf,
+            balance_lr=True,
+        )
+        phase_safe = apply_adaptive_phase_guard(
+            cleaned,
+            sr=TARGET_SR,
+            mid_hpf=0.0,
+            side_hpf=eff_side_hpf,
+            min_sub_corr=0.92 if not is_stage else 0.85,
+            max_mono_loss_db=0.35,
+            min_full_corr=0.56,
+        )
+        shaped = apply_midrange_dynamic_deresonance(phase_safe, sr=TARGET_SR, max_cut_db=2.2)
+        shaped = apply_analog_harmonic_exciter(shaped, sr=TARGET_SR, wet_mix=0.10 if is_stage else 0.12)
 
-    # 5. Safe PCM_16 quantization (TPDF Dither) ONLY if exporting 16-bit
-    if eff_subtype == "PCM_16":
-        fixed = _quantize_pcm16_safe(fixed, ceiling_dbtp=ceiling_dbtp, sr=eff_export_sr)
+        if eff_export_sr != TARGET_SR:
+            if _HAS_RUST_DSP:
+                work = _rust_dsp.resample_stereo_f64(np.ascontiguousarray(shaped, dtype=np.float64), TARGET_SR, eff_export_sr)
+            else:
+                gcd = np.gcd(TARGET_SR, eff_export_sr)
+                work = signal.resample_poly(shaped, up=eff_export_sr // gcd, down=TARGET_SR // gcd, axis=0)
+        else:
+            work = shaped
+
+        target_lufs = -5.0 if is_stage else (-9.0 if is_streaming else -8.5)
+        ceiling_dbtp = -0.38 if is_stage else -1.00
+
+        fixed = apply_club_limiting(
+            work,
+            target_lufs=target_lufs,
+            ceiling_dbtp=ceiling_dbtp,
+            sr=eff_export_sr,
+            max_boost_db=20.0,
+            true_peak_mode="strict_true_peak",
+            mastering_standard=std_key,
+            post_lpf_hz=None if full_24k_preserve else eff_lpf,
+        )
+        if eff_subtype == "PCM_16":
+            fixed = _quantize_pcm16_safe(fixed, ceiling_dbtp=ceiling_dbtp, sr=eff_export_sr)
+        qc = measure_qc_metrics(fixed, sr=eff_export_sr)
 
     # 6. Resolve output path in timestamped output folder
     if output_path is not None:
@@ -2135,7 +2246,6 @@ def run_standalone_qc_autofix(
         out_abs = f"{base}_{datetime.now().strftime('%H%M%S')}{ext}"
         sf.write(out_abs, fixed, eff_export_sr, subtype=eff_subtype)
 
-    qc = measure_qc_metrics(fixed, sr=eff_export_sr)
     qc["trimmed_silence_sec"] = round(trimmed_sec, 2)
     qc["trim_status"] = trim_status
     return {
@@ -2147,6 +2257,7 @@ def run_standalone_qc_autofix(
         "trimmed_silence_sec": round(trimmed_sec, 2),
         "trim_status": trim_status,
         "qc_metrics": qc,
+        "fixed_audio": fixed,
     }
 
 

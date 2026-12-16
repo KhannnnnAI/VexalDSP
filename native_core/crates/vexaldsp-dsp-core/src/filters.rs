@@ -290,6 +290,26 @@ pub fn butter_bandpass_sos(order: usize, wn_lo: f64, wn_hi: f64) -> Vec<Sos> {
     zpk_to_sos(&zd, &pd, kd)
 }
 
+/// Digital Minimum-Phase Linkwitz-Riley 4th-Order (LR4, 24 dB/oct) Lowpass SOS.
+/// Constructed as two cascaded 2nd-order Butterworth sections (exact -6 dB at crossover, zero pre-ringing).
+pub fn lr4_lowpass_sos(wn: f64) -> Vec<Sos> {
+    let bw2 = butter_lowpass_sos(2, wn);
+    let mut out = Vec::with_capacity(bw2.len() * 2);
+    out.extend_from_slice(&bw2);
+    out.extend_from_slice(&bw2);
+    out
+}
+
+/// Digital Minimum-Phase Linkwitz-Riley 4th-Order (LR4, 24 dB/oct) Highpass SOS.
+/// Complementary in-phase sum with `lr4_lowpass_sos` (flat magnitude, zero pre-ringing).
+pub fn lr4_highpass_sos(wn: f64) -> Vec<Sos> {
+    let bw2 = butter_highpass_sos(2, wn);
+    let mut out = Vec::with_capacity(bw2.len() * 2);
+    out.extend_from_slice(&bw2);
+    out.extend_from_slice(&bw2);
+    out
+}
+
 /// Causal SOS filter (Direct Form II Transposed) with optional steady-state step initialization.
 pub fn sosfilt_1d(sos: &[Sos], input: &[f64]) -> Vec<f64> {
     if input.is_empty() || sos.is_empty() {
@@ -304,6 +324,11 @@ pub fn sosfilt_1d(sos: &[Sos], input: &[f64]) -> Vec<f64> {
         }
     }
     out
+}
+
+/// Parallel stereo causal Minimum-Phase SOS filter (zero pre-ringing, identical phase response on L & R).
+pub fn sosfilt_stereo(sos: &[Sos], left: &[f64], right: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    rayon::join(|| sosfilt_1d(sos, left), || sosfilt_1d(sos, right))
 }
 
 /// Steady-state initial conditions (zi) for a single SOS section for step input x=1.0 (matches `scipy.signal.sosfilt_zi`).

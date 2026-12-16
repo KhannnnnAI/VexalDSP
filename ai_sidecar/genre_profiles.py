@@ -249,13 +249,20 @@ def get_genre_choices_gradio() -> List[Tuple[str, str]]:
 def suggest_genre_from_inspection(
     specs: Optional[Dict[str, Any]] = None,
     tempo: Optional[Dict[str, Any]] = None,
+    tonal: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, str]:
     """
-    Lightweight non-intrusive genre suggestion based on measured BPM & channel specs.
+    Spectral + Tempo Genre Suggestion using BPM, channel count, and 15-second Drop spectral features
+    (`sub_to_mid_db`, `spectral_centroid_hz`, `drop_crest_db`) so tracks sharing the same BPM (e.g. 128 BPM)
+    accurately separate Dark Techno vs Melodic Techno vs House / Tech House.
     Returns {'genre_id', 'genre_name', 'reason'}.
     """
     bpm = float((tempo or {}).get("primary_bpm", 128.0) or 128.0)
     channels = int((specs or {}).get("channels", 2) or 2)
+    has_tonal = isinstance(tonal, dict) and ("sub_to_mid_db" in tonal)
+    sub_mid = float((tonal or {}).get("sub_to_mid_db", 0.0) or 0.0)
+    centroid = float((tonal or {}).get("spectral_centroid_hz", 1800.0) or 1800.0)
+    crest = float((tonal or {}).get("drop_crest_db", 8.0) or 8.0)
 
     if channels == 1:
         p = GENRE_PROFILES["vocal_acapella"]
@@ -271,30 +278,55 @@ def suggest_genre_from_inspection(
             "genre_name": p["name"],
             "reason": f"BPM cao ({bpm:.1f} BPM) — đặc trưng Drum & Bass / Hard Bass.",
         }
-    if 135.0 <= bpm < 158.0:
+    if bpm >= 138.0:
         p = GENRE_PROFILES["techno_dark"]
         return {
             "genre_id": p["id"],
             "genre_name": p["name"],
-            "reason": f"Nhịp nhanh ({bpm:.1f} BPM) — tối ưu Hard/Peak Techno (cắt gọn 18.5 kHz giữ lực Kick/Rumble).",
+            "reason": f"Nhịp nhanh ({bpm:.1f} BPM) — tối ưu Hard/Peak Techno (LPF 18.5 kHz giữ lực Kick/Rumble).",
         }
-    if 126.0 <= bpm < 135.0:
+    if 122.0 <= bpm < 138.0:
+        if has_tonal:
+            # Heavy sub + dark centroid (e.g. Peak/Dark Techno at 128–137 BPM)
+            if sub_mid >= 4.0 and centroid < 1550.0:
+                p = GENRE_PROFILES["techno_dark"]
+                return {
+                    "genre_id": p["id"],
+                    "genre_name": p["name"],
+                    "reason": f"{bpm:.1f} BPM • Sub dày ({sub_mid:+.1f} dB) & phổ tối ({centroid:.0f} Hz) — chuẩn Dark/Peak Techno (18.5 kHz).",
+                }
+            # Open groove dynamics + brighter mid/high balance -> House / Tech House
+            if (bpm < 129.5 and crest >= 9.5 and centroid >= 1750.0) or (bpm < 126.0 and sub_mid < 3.5):
+                p = GENRE_PROFILES["house_groove"]
+                return {
+                    "genre_id": p["id"],
+                    "genre_name": p["name"],
+                    "reason": f"{bpm:.1f} BPM • Crest thoáng ({crest:.1f} dB) & trung-cao sáng ({centroid:.0f} Hz) — phù hợp House / Tech House (19.8 kHz).",
+                }
+            # Dense bright supersaw/festival profile
+            if bpm >= 127.0 and centroid >= 2650.0 and crest <= 7.8:
+                p = GENRE_PROFILES["festival_edm"]
+                return {
+                    "genre_id": p["id"],
+                    "genre_name": p["name"],
+                    "reason": f"{bpm:.1f} BPM • Phổ siêu sáng ({centroid:.0f} Hz) & nén dày ({crest:.1f} dB) — phù hợp Festival EDM / Trance (21.6 kHz).",
+                }
         p = GENRE_PROFILES["melodic_techno"]
         return {
             "genre_id": p["id"],
             "genre_name": p["name"],
-            "reason": f"Dải nhịp {bpm:.1f} BPM — phù hợp Melodic Techno / EDM Club (19.8 kHz).",
+            "reason": f"Dải nhịp {bpm:.1f} BPM • Phổ cân bằng ({centroid:.0f} Hz) — phù hợp Melodic Techno / Club (19.5 kHz).",
         }
-    if 116.0 <= bpm < 126.0:
+    if 116.0 <= bpm < 122.0:
         p = GENRE_PROFILES["house_groove"]
         return {
             "genre_id": p["id"],
             "genre_name": p["name"],
-            "reason": f"Dải nhịp {bpm:.1f} BPM — phù hợp House / Tech House / Deep House (20.2 kHz).",
+            "reason": f"Dải nhịp {bpm:.1f} BPM — phù hợp House / Tech House / Deep House (19.8 kHz).",
         }
     p = GENRE_PROFILES["pop_hiphop"]
     return {
         "genre_id": p["id"],
         "genre_name": p["name"],
-        "reason": f"Nhịp {bpm:.1f} BPM — phù hợp Pop / Hip-Hop / R&B (-8.0 LUFS, Strict True Peak).",
+        "reason": f"Nhịp {bpm:.1f} BPM — phù hợp Pop / Hip-Hop / R&B (Streaming True Peak ≤ -1.0 dBTP).",
     }

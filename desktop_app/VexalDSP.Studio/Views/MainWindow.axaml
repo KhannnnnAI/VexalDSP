@@ -197,6 +197,12 @@
                 <Button Classes="seg-btn" Classes.active="{Binding IsSlotA}" IsEnabled="{Binding HasTrackA}" Command="{Binding SwitchAudioSlotCommand}" CommandParameter="A" Content="A: ORIG" />
                 <Button Classes="seg-btn" Classes.active-cyan="{Binding IsSlotB}" IsEnabled="{Binding HasTrackB}" Command="{Binding SwitchAudioSlotCommand}" CommandParameter="B" Content="B: 48K" />
                 <Button Classes="seg-btn" Classes.active-emerald="{Binding IsSlotC}" IsEnabled="{Binding HasTrackC}" Command="{Binding SwitchAudioSlotCommand}" CommandParameter="C" Content="C: MASTER" />
+                <Border Width="1" Height="13" Background="{DynamicResource StudioBorderStrongBrush}" Margin="2,0" />
+                <Button Classes="seg-btn"
+                        Classes.active-cyan="{Binding IsGlobalLoudnessMatch}"
+                        Command="{Binding ToggleGlobalLoudnessMatchCommand}"
+                        ToolTip.Tip="{Binding GlobalLoudnessMatchTooltip}"
+                        Content="MATCH LUFS" />
               </StackPanel>
             </Border>
             <Border Classes="lcd-display" Padding="9,4" IsVisible="{Binding IsBlindModeActive}">

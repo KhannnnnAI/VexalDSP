@@ -44,6 +44,11 @@ public struct FfiLiveMasteringParams
     public double DriveDb;
     public double CeilingDb;
     public int SoftClip;
+    public int Pad;
+    public double AirShelfDb;
+    public double ExciterMix;
+    public double ClipSplitDb;
+    public double ReleaseMs;
 }
 
 [StructLayout(LayoutKind.Sequential)]

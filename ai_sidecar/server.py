@@ -127,27 +127,54 @@ from pydantic import BaseModel, ConfigDict
 import uvicorn
 import numpy as np
 import soundfile as sf
-import torch
 
-from app import inference, standalone_edm_postprocess_ui, get_or_load_model, process_audio_channel, release_vram
-from audiosr import (
-    offload_model_to_cpu,
-    get_igpu_info,
-    prewarm_igpu_from_cache,
-    notify_display_changed,
-    reset_igpu_engine,
-    shutdown_igpu_workers,
-)
-from edm_postprocess import measure_qc_metrics, run_standalone_qc_autofix
-from club_qc_analyzer import analyze_club_stage_qc
-from audio_inspector import inspect_audio_file
-from hybrid_fusion import inspect_hybrid_pair, run_hybrid_visual_fusion
 from genre_profiles import (
     DEFAULT_GENRE_ID,
     get_genre_profile,
     list_genre_profiles,
     suggest_genre_from_inspection,
 )
+
+# Lazy-loaded heavy AI/DSP modules so FastAPI boots & serves /api/health in < 1.5s!
+_AI_STACK_LOCK = threading.Lock()
+_AI_STACK_READY = False
+_TORCH_MOD = None
+_AUDIOSR_MOD = None
+_APP_MOD = None
+
+
+def _ensure_torch():
+    global _TORCH_MOD
+    if _TORCH_MOD is None:
+        with _AI_STACK_LOCK:
+            if _TORCH_MOD is None:
+                import torch as _t
+                _TORCH_MOD = _t
+    return _TORCH_MOD
+
+
+def _ensure_audiosr():
+    global _AUDIOSR_MOD
+    if _AUDIOSR_MOD is None:
+        _ensure_torch()
+        with _AI_STACK_LOCK:
+            if _AUDIOSR_MOD is None:
+                import audiosr as _asr
+                _AUDIOSR_MOD = _asr
+    return _AUDIOSR_MOD
+
+
+def _ensure_app():
+    global _APP_MOD, _AI_STACK_READY
+    if _APP_MOD is None:
+        _ensure_audiosr()
+        with _AI_STACK_LOCK:
+            if _APP_MOD is None:
+                import app as _app
+                _APP_MOD = _app
+                _AI_STACK_READY = True
+    return _APP_MOD
+
 
 try:
     import vexaldsp_native as _rust_dsp
@@ -336,10 +363,17 @@ _install_access_log_filter()
 @app.on_event("startup")
 async def _on_startup_install_log_filter():
     _install_access_log_filter()
+
+    def _bg_warmup_ai_and_igpu():
+        try:
+            asr = _ensure_audiosr()
+            asr.prewarm_igpu_from_cache(model_name="basic", enable_unet_worker=True)
+        except Exception:
+            pass
+
     threading.Thread(
-        target=prewarm_igpu_from_cache,
-        kwargs={"model_name": "basic", "enable_unet_worker": True},
-        name="IntelIGPUPrewarm",
+        target=_bg_warmup_ai_and_igpu,
+        name="LazyAIAndIGPUWarmup",
         daemon=True,
     ).start()
 
@@ -357,12 +391,40 @@ def _register_job(job_id: Optional[str], initial_stage: str, ddim_total: int = 3
 
 
 def _current_vram_snapshot() -> Dict[str, float]:
-    if not torch.cuda.is_available():
+    t = _TORCH_MOD
+    if t is None or not t.cuda.is_available():
         return {"vram_allocated_mb": 0.0, "vram_reserved_mb": 0.0}
     return {
-        "vram_allocated_mb": round(torch.cuda.memory_allocated(0) / (1024 ** 2), 1),
-        "vram_reserved_mb": round(torch.cuda.memory_reserved(0) / (1024 ** 2), 1),
+        "vram_allocated_mb": round(t.cuda.memory_allocated(0) / (1024 ** 2), 1),
+        "vram_reserved_mb": round(t.cuda.memory_reserved(0) / (1024 ** 2), 1),
     }
+
+
+def _compute_waveform_peaks_from_array(audio_arr: Optional[np.ndarray], n_bins: int = 300) -> list:
+    """Zero-disk peak envelope [0..1] directly from in-memory stereo/mono numpy array (< 3 ms)."""
+    try:
+        if audio_arr is None or getattr(audio_arr, "size", 0) == 0:
+            return []
+        arr = np.asarray(audio_arr, dtype=np.float32)
+        if arr.ndim == 2:
+            mono = np.mean(np.abs(arr), axis=1) if arr.shape[0] >= arr.shape[1] else np.mean(np.abs(arr), axis=0)
+        else:
+            mono = np.abs(arr)
+        n = len(mono)
+        if n == 0:
+            return []
+        bins = max(32, min(int(n_bins), n))
+        trim_n = (n // bins) * bins
+        if trim_n >= bins:
+            peaks_arr = np.max(mono[:trim_n].reshape(bins, -1), axis=1)
+        else:
+            peaks_arr = mono[:bins]
+        mx = float(np.max(peaks_arr)) if len(peaks_arr) > 0 else 1.0
+        if mx > 1e-6:
+            peaks_arr = peaks_arr / mx
+        return [round(float(v), 4) for v in peaks_arr]
+    except Exception:
+        return []
 
 
 def _compute_waveform_peaks(file_path: str, n_bins: int = 300) -> list:
@@ -403,19 +465,29 @@ def _compute_waveform_peaks(file_path: str, n_bins: int = 300) -> list:
 
 @app.get("/api/health")
 async def health_check():
-    cuda_ok = torch.cuda.is_available()
-    igpu_info = get_igpu_info()
+    t = _TORCH_MOD
+    cuda_ok = bool(t.cuda.is_available()) if t is not None else False
+    asr = _AUDIOSR_MOD
+    igpu_info = asr.get_igpu_info() if asr is not None else {
+        "available": False,
+        "name": None,
+        "igpu_status": "warming",
+        "igpu_mode": "warming",
+        "igpu_reason": "Đang nạp nền PyTorch / OpenVINO...",
+        "display_summary": "",
+        "circuit_open": False,
+    }
     vram_info = {}
-    if cuda_ok:
+    if cuda_ok and t is not None:
         vram_info = {
-            "vram_allocated_mb": round(torch.cuda.memory_allocated(0) / (1024 ** 2), 1),
-            "vram_reserved_mb": round(torch.cuda.memory_reserved(0) / (1024 ** 2), 1),
-            "vram_total_mb": round(torch.cuda.get_device_properties(0).total_memory / (1024 ** 2), 1),
+            "vram_allocated_mb": round(t.cuda.memory_allocated(0) / (1024 ** 2), 1),
+            "vram_reserved_mb": round(t.cuda.memory_reserved(0) / (1024 ** 2), 1),
+            "vram_total_mb": round(t.cuda.get_device_properties(0).total_memory / (1024 ** 2), 1),
         }
     return {
         "status": "online",
         "cuda_available": cuda_ok,
-        "device_name": torch.cuda.get_device_name(0) if cuda_ok else "CPU",
+        "device_name": t.cuda.get_device_name(0) if (cuda_ok and t is not None) else ("Đang nạp GPU..." if t is None else "CPU"),
         "igpu_available": bool(igpu_info.get("available", False) and not igpu_info.get("circuit_open", False)),
         "igpu_name": igpu_info.get("name"),
         "igpu_status": igpu_info.get("igpu_status", "unavailable"),
@@ -433,30 +505,34 @@ async def health_check():
 @app.post("/api/igpu/display-changed")
 async def api_igpu_display_changed():
     """Recycle isolated OpenVINO Intel iGPU context cleanly after monitor plug/unplug or Win+P."""
-    res = await asyncio.to_thread(notify_display_changed, "basic", "DisplaySettingsChanged")
+    asr = await asyncio.to_thread(_ensure_audiosr)
+    res = await asyncio.to_thread(asr.notify_display_changed, "basic", "DisplaySettingsChanged")
     return JSONResponse({"success": True, **res})
 
 
 @app.post("/api/igpu/reset")
 async def api_igpu_reset():
     """Clear Dual-GPU Circuit Breaker and re-initialize Intel iGPU worker cleanly."""
-    res = await asyncio.to_thread(reset_igpu_engine, "basic", "manual_reset")
+    asr = await asyncio.to_thread(_ensure_audiosr)
+    res = await asyncio.to_thread(asr.reset_igpu_engine, "basic", "manual_reset")
     return JSONResponse({"success": True, **res})
 
 
 @app.post("/api/clear-vram")
 async def api_clear_vram(unload_cpu: bool = False):
-    release_vram(keep_in_cpu=not unload_cpu)
+    if _APP_MOD is not None:
+        _APP_MOD.release_vram(keep_in_cpu=not unload_cpu)
     try:
         from stem_models import STEM_MODEL_HUB
         STEM_MODEL_HUB.release_vram()
     except Exception:
         pass
-    cuda_ok = torch.cuda.is_available()
+    t = _TORCH_MOD
+    cuda_ok = bool(t.cuda.is_available()) if t is not None else False
     return {
         "success": True,
-        "vram_allocated_mb": round(torch.cuda.memory_allocated(0) / (1024 ** 2), 1) if cuda_ok else 0.0,
-        "vram_reserved_mb": round(torch.cuda.memory_reserved(0) / (1024 ** 2), 1) if cuda_ok else 0.0,
+        "vram_allocated_mb": round(t.cuda.memory_allocated(0) / (1024 ** 2), 1) if (cuda_ok and t is not None) else 0.0,
+        "vram_reserved_mb": round(t.cuda.memory_reserved(0) / (1024 ** 2), 1) if (cuda_ok and t is not None) else 0.0,
     }
 
 
@@ -596,14 +672,16 @@ async def api_v2_inspect_local(req: LocalInspectRequest):
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail=f"Không tìm thấy file: {path}")
     try:
+        from audio_inspector import inspect_audio_file
         res = await asyncio.to_thread(inspect_audio_file, path)
-        suggested = suggest_genre_from_inspection(res["specs"], res["tempo"])
+        suggested = suggest_genre_from_inspection(res["specs"], res["tempo"], res.get("tonal"))
         peaks = await asyncio.to_thread(_compute_waveform_peaks, path, 300)
         return JSONResponse({
             "success": True,
             "file_path": path,
             "specs": res["specs"],
             "tempo": res["tempo"],
+            "tonal": res.get("tonal", {}),
             "suggested_genre": suggested,
             "waveform_peaks": peaks,
         })
@@ -611,6 +689,34 @@ async def api_v2_inspect_local(req: LocalInspectRequest):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+
+
+def _schedule_bg_club_qc_export(
+    original_path: Optional[str],
+    upscaled_path: Optional[str],
+    mastered_path: Optional[str],
+    benchmark_profile: str,
+    save_json_path: str,
+) -> None:
+    """Export qc_metadata.json asynchronously in the background without blocking HTTP response."""
+    async def _run():
+        try:
+            from club_qc_analyzer import analyze_club_stage_qc
+            await asyncio.to_thread(
+                analyze_club_stage_qc,
+                original_path=original_path,
+                upscaled_path=upscaled_path,
+                mastered_path=mastered_path,
+                benchmark_profile=benchmark_profile,
+                save_json_path=save_json_path,
+            )
+        except Exception:
+            pass
+
+    try:
+        asyncio.create_task(_run())
+    except RuntimeError:
+        pass
 
 
 @app.post("/api/v2/upscale-local")
@@ -628,8 +734,9 @@ async def api_v2_upscale_local(req: LocalUpscaleRequest):
     eff_lpf_hz = float(req.high_lpf_cutoff) if req.high_lpf_cutoff is not None else float(prof["high_lpf_cutoff"])
 
     try:
-        _, sr_out_path, _, master_out_path, qc_md = await asyncio.to_thread(
-            inference,
+        app_mod = await asyncio.to_thread(_ensure_app)
+        sr_tuple, sr_out_path, master_tuple, master_out_path, qc_md, qc_dict = await asyncio.to_thread(
+            app_mod.inference,
             audio_file=path,
             model_name=req.model_name,
             guidance_scale=float(req.guidance_scale),
@@ -651,6 +758,7 @@ async def api_v2_upscale_local(req: LocalUpscaleRequest):
             export_subtype=str(req.export_subtype or "PCM_24"),
             trim_silence=bool(req.trim_silence),
             progress=tracker,
+            return_qc_dict=True,
         )
 
         tracker.mark_done(f"Hoàn tất xuất VexalDSP 48kHz & Master [{prof['short_name']}]!")
@@ -658,30 +766,7 @@ async def api_v2_upscale_local(req: LocalUpscaleRequest):
         sr_abs = os.path.abspath(sr_out_path) if sr_out_path else None
         ms_abs = os.path.abspath(master_out_path) if master_out_path else None
 
-        qc_dict = {}
-        target_sr_qc = int(req.export_sr or 48000) if (ms_abs and os.path.exists(ms_abs)) else 48000
-        try:
-            if _HAS_RUST_DSP:
-                o_st, o_sr, _, _, _ = _rust_dsp.decode_audio_stereo(path)
-                orig_for_qc = (
-                    _rust_dsp.resample_stereo_f64(o_st.astype(np.float64), int(o_sr), int(target_sr_qc))
-                    if int(o_sr) != int(target_sr_qc)
-                    else o_st.astype(np.float64)
-                )
-            else:
-                import librosa as _lb
-                orig_for_qc, _ = _lb.load(path, sr=target_sr_qc, mono=False)
-                orig_for_qc = orig_for_qc.T if orig_for_qc.ndim == 2 else orig_for_qc
-        except Exception:
-            orig_for_qc = None
-
-        if ms_abs and os.path.exists(ms_abs):
-            m_audio, m_sr = sf.read(ms_abs)
-            qc_dict = await asyncio.to_thread(measure_qc_metrics, m_audio, m_sr, orig_for_qc)
-        elif sr_abs and os.path.exists(sr_abs):
-            s_audio, s_sr = sf.read(sr_abs)
-            qc_dict = await asyncio.to_thread(measure_qc_metrics, s_audio, s_sr, orig_for_qc)
-
+        qc_dict = dict(qc_dict or {})
         if qc_dict:
             qc_dict["genre_id"] = prof["id"]
             qc_dict["genre_name"] = prof["name"]
@@ -689,7 +774,11 @@ async def api_v2_upscale_local(req: LocalUpscaleRequest):
             qc_dict["true_peak_mode"] = prof["true_peak_mode"]
             qc_dict["target_lufs"] = round(float(req.target_lufs), 1)
 
-        out_peaks = await asyncio.to_thread(_compute_waveform_peaks, ms_abs or sr_abs or "", 300)
+        # Compute waveform peaks directly from in-RAM master/SR array (0 disk I/O!)
+        in_mem_audio = master_tuple[1] if (master_tuple is not None and len(master_tuple) >= 2) else (
+            sr_tuple[1] if (sr_tuple is not None and len(sr_tuple) >= 2) else None
+        )
+        out_peaks = _compute_waveform_peaks_from_array(in_mem_audio, 300) if in_mem_audio is not None else []
 
         def _fmt_out_label(p):
             if not p:
@@ -698,22 +787,18 @@ async def api_v2_upscale_local(req: LocalUpscaleRequest):
             base = os.path.basename(p)
             return f"{parent}/{base}" if parent and parent.lower() != "output" else base
 
-        # Auto-export standardized `qc_metadata.json` alongside rendered output for Club & Stage Test
+        # Auto-export standardized `qc_metadata.json` in background (never blocks HTTP response!)
         qc_meta_path = None
-        try:
-            anchor_out = ms_abs if (ms_abs and os.path.exists(ms_abs)) else sr_abs
-            if anchor_out:
-                qc_meta_path = os.path.join(os.path.dirname(anchor_out), "qc_metadata.json")
-                await asyncio.to_thread(
-                    analyze_club_stage_qc,
-                    original_path=path,
-                    upscaled_path=sr_abs,
-                    mastered_path=ms_abs if (ms_abs and os.path.exists(ms_abs)) else None,
-                    benchmark_profile="club",
-                    save_json_path=qc_meta_path,
-                )
-        except Exception:
-            qc_meta_path = None
+        anchor_out = ms_abs if (ms_abs and os.path.exists(ms_abs)) else sr_abs
+        if anchor_out:
+            qc_meta_path = os.path.join(os.path.dirname(anchor_out), "qc_metadata.json")
+            _schedule_bg_club_qc_export(
+                original_path=path,
+                upscaled_path=sr_abs,
+                mastered_path=ms_abs if (ms_abs and os.path.exists(ms_abs)) else None,
+                benchmark_profile="stage" if str(req.mastering_standard or "").lower() in ("stage", "festival") else "club",
+                save_json_path=qc_meta_path,
+            )
 
         return JSONResponse({
             "success": True,
@@ -727,6 +812,9 @@ async def api_v2_upscale_local(req: LocalUpscaleRequest):
             "qc_markdown": qc_md,
             "qc_metadata_path": qc_meta_path,
             "output_peaks": out_peaks,
+            "orig_integrated_lufs": qc_dict.get("orig_integrated_lufs"),
+            "sr_integrated_lufs": qc_dict.get("sr_integrated_lufs"),
+            "master_integrated_lufs": qc_dict.get("integrated_lufs"),
         })
     except Exception as e:
         tracker.mark_error(str(e))
@@ -745,60 +833,66 @@ async def api_v2_master_local(req: LocalMasterRequest):
     prof = get_genre_profile(req.genre_profile)
     eff_lpf_hz = float(req.high_lpf_cutoff) if req.high_lpf_cutoff is not None else float(prof["high_lpf_cutoff"])
     try:
-        _, master_out_path, qc_md = await asyncio.to_thread(
-            standalone_edm_postprocess_ui,
-            orig_file=orig_abs,
-            sr_file=sr_abs,
-            crossover_freq=float(req.crossover_freq),
-            target_lufs=float(req.target_lufs),
-            enable_limiting=bool(req.enable_limiting),
-            genre_profile=prof["id"],
-            high_lpf_cutoff=req.high_lpf_cutoff,
-            mastering_standard=req.mastering_standard,
-            export_sr=int(req.export_sr or 48000),
-            export_subtype=str(req.export_subtype or "PCM_24"),
-            trim_silence=bool(req.trim_silence),
+        from edm_postprocess import (
+            run_edm_mastering_postprocess,
+            create_timestamped_output_dir,
+            sanitize_output_name,
         )
+
+        def _run_standalone_fast():
+            eff_lpf = (
+                float(np.clip(float(req.high_lpf_cutoff), 16500.0, 24000.0))
+                if (req.high_lpf_cutoff is not None and str(req.high_lpf_cutoff).strip() != "")
+                else float(prof["high_lpf_cutoff"])
+            )
+            raw_base = os.path.splitext(os.path.basename(orig_abs))[0]
+            base_name = sanitize_output_name(raw_base)
+            out_dir = create_timestamped_output_dir(OUTPUT_DIR, base_name)
+            ms_path = os.path.join(out_dir, f"MASTER_{base_name}.wav")
+            eff_exp_sr = int(req.export_sr) if int(req.export_sr or 48000) in (44100, 48000) else 48000
+            eff_exp_sub = str(req.export_subtype or "PCM_24")
+            if eff_exp_sub not in ("PCM_16", "PCM_24"):
+                eff_exp_sub = "PCM_16" if eff_exp_sr == 44100 else "PCM_24"
+            eff_std = str(req.mastering_standard or prof.get("mastering_standard", "club")).lower()
+            m_audio, qc_m, qc_md = run_edm_mastering_postprocess(
+                original_audio=orig_abs,
+                sr_audio=sr_abs,
+                output_path=ms_path,
+                crossover_freq=float(req.crossover_freq),
+                target_lufs=float(req.target_lufs),
+                ceiling_dbtp=-0.38 if eff_std in ("stage", "festival") else -1.00,
+                high_lpf_cutoff=eff_lpf,
+                enable_limiting=bool(req.enable_limiting),
+                export_sr=eff_exp_sr,
+                export_subtype=eff_exp_sub,
+                sr=48000,
+                genre_profile=prof["id"],
+                mastering_standard=req.mastering_standard,
+                trim_silence=bool(req.trim_silence),
+            )
+            return m_audio, ms_path, qc_md, qc_m
+
+        master_audio, master_out_path, qc_md, qc_dict = await asyncio.to_thread(_run_standalone_fast)
         ms_abs = os.path.abspath(master_out_path)
-        m_audio, m_sr = sf.read(ms_abs)
-        try:
-            if _HAS_RUST_DSP:
-                o_st, o_sr, _, _, _ = _rust_dsp.decode_audio_stereo(orig_abs)
-                orig_data = (
-                    _rust_dsp.resample_stereo_f64(o_st.astype(np.float64), int(o_sr), int(m_sr))
-                    if int(o_sr) != int(m_sr)
-                    else o_st.astype(np.float64)
-                )
-            else:
-                import librosa as _lb
-                orig_data, _ = _lb.load(orig_abs, sr=m_sr, mono=False)
-                orig_data = orig_data.T if orig_data.ndim == 2 else orig_data
-        except Exception:
-            orig_data = None
-        qc_dict = await asyncio.to_thread(measure_qc_metrics, m_audio, m_sr, orig_data)
+        qc_dict = dict(qc_dict or {})
         qc_dict["genre_id"] = prof["id"]
         qc_dict["genre_name"] = prof["name"]
         qc_dict["target_lpf_khz"] = round(eff_lpf_hz / 1000.0, 1)
         qc_dict["true_peak_mode"] = prof["true_peak_mode"]
         qc_dict["target_lufs"] = round(float(req.target_lufs), 1)
-        out_peaks = await asyncio.to_thread(_compute_waveform_peaks, ms_abs, 300)
+        out_peaks = _compute_waveform_peaks_from_array(master_audio, 300)
 
         ms_parent = os.path.basename(os.path.dirname(ms_abs))
         ms_label = f"{ms_parent}/{os.path.basename(ms_abs)}" if ms_parent and ms_parent.lower() != "output" else os.path.basename(ms_abs)
 
-        qc_meta_path = None
-        try:
-            qc_meta_path = os.path.join(os.path.dirname(ms_abs), "qc_metadata.json")
-            await asyncio.to_thread(
-                analyze_club_stage_qc,
-                original_path=orig_abs,
-                upscaled_path=sr_abs,
-                mastered_path=ms_abs,
-                benchmark_profile="club",
-                save_json_path=qc_meta_path,
-            )
-        except Exception:
-            qc_meta_path = None
+        qc_meta_path = os.path.join(os.path.dirname(ms_abs), "qc_metadata.json")
+        _schedule_bg_club_qc_export(
+            original_path=orig_abs,
+            upscaled_path=sr_abs,
+            mastered_path=ms_abs,
+            benchmark_profile="stage" if str(req.mastering_standard or "").lower() in ("stage", "festival") else "club",
+            save_json_path=qc_meta_path,
+        )
 
         return JSONResponse({
             "success": True,
@@ -808,6 +902,9 @@ async def api_v2_master_local(req: LocalMasterRequest):
             "qc_markdown": qc_md,
             "qc_metadata_path": qc_meta_path,
             "output_peaks": out_peaks,
+            "orig_integrated_lufs": qc_dict.get("orig_integrated_lufs"),
+            "sr_integrated_lufs": qc_dict.get("sr_integrated_lufs"),
+            "master_integrated_lufs": qc_dict.get("integrated_lufs"),
         })
     except Exception as e:
         import traceback
@@ -830,6 +927,7 @@ async def api_v2_inspect_hybrid_local(req: LocalHybridInspectRequest):
         except ValueError:
             parsed_bpm = None
     try:
+        from hybrid_fusion import inspect_hybrid_pair
         res = await asyncio.to_thread(inspect_hybrid_pair, hq_abs, vis_abs, parsed_bpm)
         return JSONResponse({"success": True, **res})
     except Exception as e:
@@ -860,13 +958,15 @@ async def api_v2_hybrid_local(req: LocalHybridRequest):
             parsed_bpm = None
 
     def _run_hyb():
-        audiosr_model = get_or_load_model(model_name=req.model_name)
+        app_mod = _ensure_app()
+        from hybrid_fusion import run_hybrid_visual_fusion
+        audiosr_model = app_mod.get_or_load_model(model_name=req.model_name)
         try:
             return run_hybrid_visual_fusion(
                 hq_file=hq_abs,
                 visual_file=vis_abs,
                 audiosr_model=audiosr_model,
-                process_channel_fn=process_audio_channel,
+                process_channel_fn=app_mod.process_audio_channel,
                 model_name=req.model_name,
                 guidance_scale=float(req.guidance_scale),
                 ddim_steps=int(req.ddim_steps),
@@ -884,7 +984,7 @@ async def api_v2_hybrid_local(req: LocalHybridRequest):
                 progress=tracker,
             )
         finally:
-            offload_model_to_cpu(audiosr_model)
+            app_mod.schedule_idle_vram_offload()
 
     try:
         res = await asyncio.to_thread(_run_hyb)
@@ -947,6 +1047,7 @@ async def api_v2_club_qc_analyze(req: LocalClubQcRequest):
 
     save_p = os.path.abspath(req.save_json_path) if req.save_json_path else None
     try:
+        from club_qc_analyzer import analyze_club_stage_qc
         report = await asyncio.to_thread(
             analyze_club_stage_qc,
             original_path=orig_p,
@@ -970,11 +1071,17 @@ async def api_v2_auto_fix_qc_local(req: LocalAutoFixQcRequest):
 
     orig_p = os.path.abspath(req.original_path) if req.original_path and os.path.isfile(req.original_path) else None
     up_p = os.path.abspath(req.upscaled_path) if req.upscaled_path and os.path.isfile(req.upscaled_path) else None
-    std_key = "stage" if str(req.target_standard or "club").lower() in ("stage", "festival") else (
-        "streaming" if str(req.target_standard or "club").lower() == "streaming" else "club"
+    raw_std = str(req.target_standard or "club").strip().lower()
+    std_key = (
+        "stage" if raw_std in ("stage", "festival") else
+        "streaming_norm" if raw_std in ("streaming_norm", "spotify") else
+        "streaming_loud" if raw_std in ("streaming", "streaming_loud") else
+        "club"
     )
 
     try:
+        from edm_postprocess import run_standalone_qc_autofix
+        from club_qc_analyzer import analyze_club_stage_qc
         fix_res = await asyncio.to_thread(
             run_standalone_qc_autofix,
             input_path=in_abs,
@@ -997,7 +1104,9 @@ async def api_v2_auto_fix_qc_local(req: LocalAutoFixQcRequest):
             benchmark_profile="stage" if std_key == "stage" else "club",
             save_json_path=qc_meta_path,
         )
-        peaks = await asyncio.to_thread(_compute_waveform_peaks, fixed_path, 300)
+        peaks = _compute_waveform_peaks_from_array(fix_res.get("fixed_audio"), 300)
+        if not peaks:
+            peaks = await asyncio.to_thread(_compute_waveform_peaks, fixed_path, 300)
         return JSONResponse({
             "success": True,
             "fixed_file_path": fixed_path,

@@ -84,17 +84,22 @@ public sealed class StudioAudioPlayer : IDisposable
     private bool _isBlindMaskActive;
     private string _blindActiveLabel = "SOURCE X";
 
-    // Real-time Mastering Preview state
+    // Real-time Mastering Preview state (synchronized with offline Rust DSP chain)
     private FfiLiveMasteringParams _livePreviewParams = new()
     {
         Enabled = 0,
         HighLpfHz = 19800.0,
         DeharshDb = -1.6,
-        MidHpfHz = 30.0,
-        SideHpfHz = 110.0,
+        MidHpfHz = 22.0,
+        SideHpfHz = 130.0,
         DriveDb = 0.0,
-        CeilingDb = -0.3,
+        CeilingDb = -1.0,
         SoftClip = 1,
+        Pad = 0,
+        AirShelfDb = -1.2,
+        ExciterMix = 0.12,
+        ClipSplitDb = 2.6,
+        ReleaseMs = 32.0,
     };
 
     // Real-time Club & Stage Acoustic Simulator state
@@ -1056,6 +1061,25 @@ public sealed class StudioAudioPlayer : IDisposable
         private FfiClubStageParams _clubParamsManaged;
         private readonly int _sampleRate;
 
+        // Lock-free cached playback time ticks so 40ms UI timer NEVER contends on _sourceSwapLock!
+        private long _cachedCurrentTimeTicks;
+        private long _cachedTotalTimeTicks;
+
+        // Lock-free SPSC Ring Buffer decoupling WASAPI audio callback from 60 FPS FFT/STFT Analyzer Thread!
+        // Power-of-two capacity: 16384 stereo frames (~341 ms @ 48 kHz), 0 GC allocation on audio callback.
+        private const int TapRingCap = 16384;
+        private const int TapRingMask = TapRingCap - 1;
+        private readonly float[] _tapRawL = new float[TapRingCap];
+        private readonly float[] _tapRawR = new float[TapRingCap];
+        private readonly float[] _tapScopeL = new float[TapRingCap];
+        private readonly float[] _tapScopeR = new float[TapRingCap];
+        private long _tapWritePos;
+        private long _tapReadPos;
+        private readonly AutoResetEvent _analyzerSignal = new(false);
+        private volatile bool _analyzerStop;
+        private readonly Thread _analyzerThread;
+        private readonly object _analyzerCoreLock = new();
+
         private readonly BiQuadFilter _hp10L1, _hp10L2, _hp10R1, _hp10R2;
         private readonly BiQuadFilter _hp16L1, _hp16L2, _hp16R1, _hp16R2;
         private readonly BiQuadFilter _lpShiftL1, _lpShiftL2, _lpShiftR1, _lpShiftR2;
@@ -1067,15 +1091,9 @@ public sealed class StudioAudioPlayer : IDisposable
         public volatile float Gain;
         public WaveFormat WaveFormat { get; }
 
-        public TimeSpan CurrentTime
-        {
-            get { lock (_sourceSwapLock) return _activeReader.CurrentTime; }
-        }
+        public TimeSpan CurrentTime => TimeSpan.FromTicks(Volatile.Read(ref _cachedCurrentTimeTicks));
 
-        public TimeSpan TotalTime
-        {
-            get { lock (_sourceSwapLock) return _activeReader.TotalTime; }
-        }
+        public TimeSpan TotalTime => TimeSpan.FromTicks(Volatile.Read(ref _cachedTotalTimeTicks));
 
         public StudioMonitorSampleProvider(
             AudioFileReader initialReader,
@@ -1100,6 +1118,8 @@ public sealed class StudioAudioPlayer : IDisposable
             _activeReader = initialReader;
             _activeSource = initialSource;
             _sampleRate = sampleRate;
+            Volatile.Write(ref _cachedCurrentTimeTicks, initialReader.CurrentTime.Ticks);
+            Volatile.Write(ref _cachedTotalTimeTicks, initialReader.TotalTime.Ticks);
             WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 2);
 
             FilterMode = mode;
@@ -1170,6 +1190,49 @@ public sealed class StudioAudioPlayer : IDisposable
             _subFallbackR = BiQuadFilter.LowPassFilter(_sampleRate, 150f, 0.7071f);
 
             _oscStep = 2.0 * Math.PI * 12000.0 / _sampleRate;
+
+            _analyzerThread = new Thread(AnalyzerWorkerLoop)
+            {
+                Name = "VexalAudioAnalyzer",
+                IsBackground = true,
+                Priority = ThreadPriority.BelowNormal,
+            };
+            _analyzerThread.Start();
+        }
+
+        private void AnalyzerWorkerLoop()
+        {
+            double msPerPair = 1000.0 / Math.Max(8000, _sampleRate);
+            while (!_analyzerStop)
+            {
+                long w = Volatile.Read(ref _tapWritePos);
+                long r = _tapReadPos;
+                long avail = w - r;
+                if (avail <= 0)
+                {
+                    _analyzerSignal.WaitOne(20);
+                    continue;
+                }
+                // If analyzer falls far behind (e.g. debugger pause), jump forward cleanly
+                if (avail > TapRingCap - 64)
+                {
+                    r = w - (TapRingCap / 2);
+                    avail = w - r;
+                }
+
+                int batch = (int)Math.Min(avail, 4096);
+                lock (_analyzerCoreLock)
+                {
+                    for (int k = 0; k < batch; k++)
+                    {
+                        int idx = (int)((r + k) & TapRingMask);
+                        var frame = _core.PushSample(_tapRawL[idx], _tapRawR[idx], _tapScopeL[idx], _tapScopeR[idx]);
+                        if (frame is not null)
+                            _onFrame(frame, k * msPerPair);
+                    }
+                }
+                Volatile.Write(ref _tapReadPos, r + batch);
+            }
         }
 
         public void ClearSecondaryTap() => _secondaryTap = null;
@@ -1186,6 +1249,8 @@ public sealed class StudioAudioPlayer : IDisposable
 
                 _activeReader = newReader;
                 _activeSource = newSource;
+                Volatile.Write(ref _cachedCurrentTimeTicks, newReader.CurrentTime.Ticks);
+                Volatile.Write(ref _cachedTotalTimeTicks, newReader.TotalTime.Ticks);
                 _curSlotCompLin = newSlotCompLin;
                 _targetSlotCompLin = newSlotCompLin;
                 _xfadeFramePos = 0;
@@ -1213,6 +1278,7 @@ public sealed class StudioAudioPlayer : IDisposable
             {
                 if (pos >= TimeSpan.Zero && pos < _activeReader.TotalTime)
                     _activeReader.CurrentTime = pos;
+                Volatile.Write(ref _cachedCurrentTimeTicks, _activeReader.CurrentTime.Ticks);
                 stale = _fadingReader;
                 _fadingReader = null;
                 _fadingSource = null;
@@ -1266,11 +1332,16 @@ public sealed class StudioAudioPlayer : IDisposable
             }
         }
 
-        public void ResetClipLatch() => _core.ResetClipAndIntegrated();
+        public void ResetClipLatch()
+        {
+            lock (_analyzerCoreLock)
+                _core.ResetClipAndIntegrated();
+        }
 
         public void ResetLoudnessWindows()
         {
-            _core.ResetLoudnessWindows(resetIntegrated: false);
+            lock (_analyzerCoreLock)
+                _core.ResetLoudnessWindows(resetIntegrated: false);
             lock (_previewLock)
             {
                 if (_livePreview is not null && !_livePreview.IsInvalid)
@@ -1288,6 +1359,10 @@ public sealed class StudioAudioPlayer : IDisposable
         public void Dispose()
         {
             _secondaryTap = null;
+            _analyzerStop = true;
+            try { _analyzerSignal.Set(); } catch { }
+            try { _analyzerThread.Join(300); } catch { }
+            try { _analyzerSignal.Dispose(); } catch { }
             lock (_previewLock)
                 _livePreview?.Dispose();
             lock (_clubLock)
@@ -1299,7 +1374,8 @@ public sealed class StudioAudioPlayer : IDisposable
                 _fadingReader = null;
                 _fadingSource = null;
             }
-            _core.Dispose();
+            lock (_analyzerCoreLock)
+                _core.Dispose();
         }
 
         private void PushToSecondaryBuffer(float[] src, int srcOffset, int floatCount)
@@ -1332,6 +1408,7 @@ public sealed class StudioAudioPlayer : IDisposable
                 }
 
                 read = _activeSource.Read(buffer, offset, count);
+                Volatile.Write(ref _cachedCurrentTimeTicks, _activeReader.CurrentTime.Ticks);
                 if (read <= 0) return read;
 
                 int framesRead = read / 2;
@@ -1486,7 +1563,7 @@ public sealed class StudioAudioPlayer : IDisposable
             var mode = FilterMode;
             float gain = Gain;
             bool masterMono = MasterMono;
-            double msPerPair = 1000.0 / _sampleRate;
+            long tapW = _tapWritePos;
 
             for (int i = 0; i < read; i += 2)
             {
@@ -1518,9 +1595,13 @@ public sealed class StudioAudioPlayer : IDisposable
                 float scopeL = (mode is MonitorFilterMode.HighPass10k or MonitorFilterMode.HighPass16k) ? Math.Clamp(outL, -1.5f, 1.5f) : rawL;
                 float scopeR = (mode is MonitorFilterMode.HighPass10k or MonitorFilterMode.HighPass16k) ? Math.Clamp(outR, -1.5f, 1.5f) : rawR;
 
-                var frame = _core.PushSample(rawL, rawR, scopeL, scopeR);
-                if (frame is not null)
-                    _onFrame(frame, (i / 2) * msPerPair);
+                // Zero-allocation lock-free SPSC tap write (FFT & EBU run off-thread on VexalAudioAnalyzer!)
+                int tapIdx = (int)(tapW & TapRingMask);
+                _tapRawL[tapIdx] = rawL;
+                _tapRawR[tapIdx] = rawR;
+                _tapScopeL[tapIdx] = scopeL;
+                _tapScopeR[tapIdx] = scopeR;
+                tapW++;
 
                 if (masterMono)
                 {
@@ -1546,6 +1627,9 @@ public sealed class StudioAudioPlayer : IDisposable
                         buffer[offset + i + 1] = MathF.Tanh(sR);
                 }
             }
+
+            Volatile.Write(ref _tapWritePos, tapW);
+            _analyzerSignal.Set();
 
             return read;
         }

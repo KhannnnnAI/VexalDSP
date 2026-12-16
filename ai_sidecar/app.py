@@ -4,14 +4,21 @@ import uuid
 import gc
 import time
 import tempfile
+import threading
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
 import numpy as np
-import librosa
 import soundfile as sf
+
+try:
+    import vexaldsp_native as _rust_dsp
+    _HAS_RUST_DSP = True
+except Exception:
+    _rust_dsp = None
+    _HAS_RUST_DSP = False
 from audiosr import (
     super_resolution,
     super_resolution_batch,
@@ -50,6 +57,7 @@ from genre_profiles import (
 
 def detect_audio_end(audio, sr, window_size=2048, hop_length=512, threshold_db=-50):
     """Detect the end of actual audio content using RMS energy"""
+    import librosa
     # Calculate RMS energy
     rms = librosa.feature.rms(y=audio, frame_length=window_size, hop_length=hop_length)[0]
     
@@ -489,9 +497,92 @@ def convert_audio_for_gradio(audio):
     return audio
 
 _cached_models = {}
+_IDLE_OFFLOAD_SEC = 120.0
+_idle_offload_lock = threading.Lock()
+_idle_offload_timer = None
+
+
+def cancel_idle_vram_offload():
+    global _idle_offload_timer
+    with _idle_offload_lock:
+        if _idle_offload_timer is not None:
+            _idle_offload_timer.cancel()
+            _idle_offload_timer = None
+
+
+def schedule_idle_vram_offload(delay_sec: float = _IDLE_OFFLOAD_SEC):
+    """Keep AudioSR model warm in VRAM for consecutive renders, then auto-offload to CPU after idle timeout."""
+    global _idle_offload_timer
+
+    def _do_offload():
+        global _idle_offload_timer
+        with _idle_offload_lock:
+            _idle_offload_timer = None
+        try:
+            for mdl in list(_cached_models.values()):
+                offload_model_to_cpu(mdl)
+            clear_vram_cache()
+            print(f"[VRAM Manager] Đã tự động offload model về CPU RAM sau {delay_sec:.0f}s không hoạt động.")
+        except Exception:
+            pass
+
+    with _idle_offload_lock:
+        if _idle_offload_timer is not None:
+            _idle_offload_timer.cancel()
+        t = threading.Timer(float(delay_sec), _do_offload)
+        t.daemon = True
+        t.start()
+        _idle_offload_timer = t
+
+
+def _fast_load_audio_48k(audio_file: str, target_sr: int = 48000):
+    """Fast stereo/mono loader returning channels-first float32 at target_sr using soundfile/Rust Symphonia first."""
+    path_str = str(audio_file)
+    try:
+        data, file_sr = sf.read(path_str, always_2d=True, dtype="float32")
+        if int(file_sr) != int(target_sr):
+            if _HAS_RUST_DSP and data.shape[1] >= 2:
+                res = _rust_dsp.resample_stereo_f64(
+                    np.ascontiguousarray(data[:, :2], dtype=np.float64), int(file_sr), int(target_sr)
+                )
+                return res.T.astype(np.float32, copy=False), int(target_sr)
+            elif _HAS_RUST_DSP and data.shape[1] == 1:
+                mono_st = np.column_stack([data[:, 0], data[:, 0]]).astype(np.float64)
+                res = _rust_dsp.resample_stereo_f64(np.ascontiguousarray(mono_st, dtype=np.float64), int(file_sr), int(target_sr))
+                return res[:, 0].astype(np.float32, copy=False), int(target_sr)
+            else:
+                import scipy.signal as _sig
+                g = np.gcd(int(file_sr), int(target_sr))
+                data = _sig.resample_poly(data, up=int(target_sr) // g, down=int(file_sr) // g, axis=0).astype(np.float32)
+        if data.shape[1] == 1:
+            return data[:, 0].astype(np.float32, copy=False), int(target_sr)
+        return data[:, :2].T.astype(np.float32, copy=False), int(target_sr)
+    except Exception:
+        pass
+
+    if _HAS_RUST_DSP and hasattr(_rust_dsp, "decode_audio_stereo"):
+        try:
+            st_f32, dec_sr, dec_ch, _, _ = _rust_dsp.decode_audio_stereo(path_str)
+            if int(dec_sr) != int(target_sr):
+                res = _rust_dsp.resample_stereo_f64(
+                    np.ascontiguousarray(st_f32, dtype=np.float64), int(dec_sr), int(target_sr)
+                )
+                arr = res.T.astype(np.float32, copy=False)
+            else:
+                arr = st_f32.T.astype(np.float32, copy=False)
+            if int(dec_ch) == 1:
+                return arr[0], int(target_sr)
+            return arr, int(target_sr)
+        except Exception:
+            pass
+
+    import librosa
+    return librosa.load(path_str, sr=target_sr, mono=False)
+
 
 def release_vram(keep_in_cpu=True):
     """Release GPU VRAM occupied by cached models (offload to CPU RAM or drop completely)."""
+    cancel_idle_vram_offload()
     if keep_in_cpu:
         for mdl in _cached_models.values():
             offload_model_to_cpu(mdl)
@@ -501,7 +592,9 @@ def release_vram(keep_in_cpu=True):
         _cached_models.clear()
     clear_vram_cache()
 
+
 def get_or_load_model(model_name):
+    cancel_idle_vram_offload()
     # Keep at most ONE AudioSR model loaded at a time so switching models never stacks VRAM
     stale_keys = [k for k in list(_cached_models.keys()) if k != model_name]
     if stale_keys:
@@ -559,6 +652,7 @@ def inference(
     export_subtype="PCM_24",
     trim_silence=True,
     progress=None,
+    return_qc_dict=False,
 ):
     if not audio_file:
         raise ValueError("Vui lòng nạp file âm thanh đầu vào trước khi nhấn chạy!")
@@ -613,8 +707,8 @@ def inference(
 
     effective_bpm = parsed_bpm if parsed_bpm is not None else float(tempo_profile["target_bpm"])
 
-    # Load the audio file with original number of channels at 48 kHz
-    audio, sr = librosa.load(audio_file, sr=48000, mono=False)
+    # Load the audio file with original number of channels at 48 kHz (Rust Symphonia / soundfile fast path)
+    audio, sr = _fast_load_audio_48k(audio_file, target_sr=48000)
 
     # Step 1A: Tempo-Aware Stabilization & Beat-Synchronized Chunk Calculation DURING Upscale
     # Overlap-Add 30% (~1.54s on 5.12s) default to eliminate periodic vertical chunk seams!
@@ -705,8 +799,8 @@ def inference(
             input_cutoff_hz=effective_input_cutoff_hz,
         )
     finally:
-        # Release GPU VRAM immediately after Phase 1 (before CPU Phase 2 or idle wait)
-        offload_model_to_cpu(audiosr)
+        # Keep model warm in VRAM for 120s for consecutive renders, then auto-offload to CPU RAM
+        schedule_idle_vram_offload(_IDLE_OFFLOAD_SEC)
 
     if duplicate_mono_to_stereo:
         processed_channels = [processed_channels[0], processed_channels[0].copy()]
@@ -767,9 +861,9 @@ def inference(
         if progress is not None:
             progress(0.96, desc=f"Pha 2: Đang chạy Hậu kỳ [{prof['short_name']}] (LPF {eff_high_lpf/1000:.1f} kHz / {eff_exp_sr/1000:.1f}kHz {eff_exp_sub})...")
         master_out_path = os.path.join(out_dir, f"MASTER_{base_name}.wav")
-        master_audio, _, qc_md = run_edm_mastering_postprocess(
+        master_audio, qc_metrics, qc_md = run_edm_mastering_postprocess(
             original_audio=orig_ref_stereo.T,
-            sr_audio=sr_out_path,
+            sr_audio=sr_repaired,
             output_path=master_out_path,
             crossover_freq=float(effective_crossover_hz),
             target_lufs=float(target_lufs),
@@ -782,6 +876,7 @@ def inference(
             mastering_standard=mastering_standard,
             trim_silence=bool(trim_silence),
             beat_sec=beat_sec_eff,
+            skip_sr_repair=True,
         )
         export_master_audio = (eff_exp_sr, master_audio)
         export_master_file = master_out_path
@@ -850,6 +945,8 @@ def inference(
     if progress is not None:
         progress(1.0, desc="Hoàn tất xuất cả 2 file (AudioSR + Club Master)!")
 
+    if return_qc_dict:
+        return export_sr_audio, export_sr_file, export_master_audio, export_master_file, qc_md, qc_metrics
     return export_sr_audio, export_sr_file, export_master_audio, export_master_file, qc_md
 
 
@@ -865,6 +962,7 @@ def standalone_edm_postprocess_ui(
     export_sr=48000,
     export_subtype="PCM_24",
     trim_silence=True,
+    return_qc_dict=False,
 ):
     if not orig_file or not sr_file:
         raise ValueError("Vui lòng nạp đủ cả File Gốc ban đầu và File đã chạy AudioSR!")
@@ -885,7 +983,7 @@ def standalone_edm_postprocess_ui(
     eff_exp_sr = int(export_sr) if export_sr in (44100, 48000) else 48000
     eff_exp_sub = str(export_subtype) if str(export_subtype) in ("PCM_16", "PCM_24") else ("PCM_16" if eff_exp_sr == 44100 else "PCM_24")
     eff_std = str(mastering_standard or prof.get("mastering_standard", "club")).lower()
-    master_audio, _, qc_md = run_edm_mastering_postprocess(
+    master_audio, qc_metrics, qc_md = run_edm_mastering_postprocess(
         original_audio=orig_file,
         sr_audio=sr_file,
         output_path=master_out_path,
@@ -901,6 +999,8 @@ def standalone_edm_postprocess_ui(
         mastering_standard=mastering_standard,
         trim_silence=bool(trim_silence),
     )
+    if return_qc_dict:
+        return (eff_exp_sr, master_audio), master_out_path, qc_md, qc_metrics
     return (eff_exp_sr, master_audio), master_out_path, qc_md
 
 

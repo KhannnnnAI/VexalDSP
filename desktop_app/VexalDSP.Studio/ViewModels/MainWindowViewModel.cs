@@ -36,6 +36,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     private readonly DispatcherTimer _playbackTimer;
     private readonly DispatcherTimer _healthTimer;
+    private AudioAnalysisFrame? _pendingAnalysisFrame;
+    private int _analysisPostScheduled;
 
     [ObservableProperty] private int _selectedTabIndex;
     [ObservableProperty] private bool _isBlindModeActive;
@@ -52,7 +54,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     private CancellationTokenSource? _displayChangeCts;
     [ObservableProperty] private string _rustEngineTooltip = NativeDspInterop.EngineInfo;
     [ObservableProperty] private bool _isLiveMasteringPreview;
+    [ObservableProperty] private bool _isGlobalLoudnessMatch;
+    [ObservableProperty] private string _globalLoudnessMatchTooltip = "Cân bằng âm lượng A / B / C (chỉ giảm gain track to hơn để tránh Loudness Bias)";
     [ObservableProperty] private string _vramBadgeText = "VRAM --";
+
+    private double _livePreviewDeharshDb = -1.6;
+    private double _livePreviewMidHpfHz = 22.0;
+    private double _livePreviewSideHpfHz = 130.0;
+    private double _livePreviewAirShelfDb = -1.2;
+    private double _livePreviewExciterMix = 0.12;
+    private double _livePreviewClipSplitDb = 2.6;
+    private double _livePreviewReleaseMs = 32.0;
+    private double _livePreviewCeilingDb = -1.0;
+    private double _livePreviewDriveDb = 1.2;
+
+    private float _matchGainADb;
+    private float _matchGainBDb;
+    private float _matchGainCDb;
+    private bool _hasRenderLoudnessGains;
+    private bool _suppressLoudnessSync;
     [ObservableProperty] private string _statusBannerMessage = "Khởi động Python Dual-GPU AI/DSP Sidecar...";
 
     private Task<bool>? _engineStartupTask;
@@ -120,12 +140,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Player.AnalysisUpdated += frame =>
         {
             if (!Loopback.IsCapturing)
-                Dispatcher.UIThread.Post(() => LiveAnalysis = frame, DispatcherPriority.Render);
+                PostCoalescedAnalysisFrame(frame);
         };
         Loopback.AnalysisUpdated += frame =>
         {
             if (Loopback.IsCapturing)
-                Dispatcher.UIThread.Post(() => LiveAnalysis = frame, DispatcherPriority.Render);
+                PostCoalescedAnalysisFrame(frame);
         };
         Player.PlaybackStateChanged += () =>
         {
@@ -162,6 +182,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 await RefreshHealthSilentAsync();
         };
         _healthTimer.Start();
+    }
+
+    private void PostCoalescedAnalysisFrame(AudioAnalysisFrame frame)
+    {
+        Interlocked.Exchange(ref _pendingAnalysisFrame, frame);
+        if (Interlocked.Exchange(ref _analysisPostScheduled, 1) == 0)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                Interlocked.Exchange(ref _analysisPostScheduled, 0);
+                var latest = Interlocked.Exchange(ref _pendingAnalysisFrame, null);
+                if (latest is not null)
+                    LiveAnalysis = latest;
+            }, DispatcherPriority.Render);
+        }
     }
 
     partial void OnSelectedTabIndexChanged(int value)
@@ -279,8 +314,54 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         IsLiveMasteringPreview = !IsLiveMasteringPreview;
         ApplyLiveMasteringPreview();
         StatusBannerMessage = IsLiveMasteringPreview
-            ? $"RUST LIVE DSP PREVIEW ON (LPF {AnalyzerGenreLpfHz / 1000.0:F1} kHz | Sub-Mono 110 Hz | Soft-Clip < 5 ms)"
+            ? $"RUST LIVE DSP PREVIEW ON (LPF {AnalyzerGenreLpfHz / 1000.0:F1} kHz | Air {_livePreviewAirShelfDb:+0.0;-0.0;0.0} dB | Sub-Mono {_livePreviewSideHpfHz:F0} Hz | Exciter {_livePreviewExciterMix * 100:F0}% | Ceil {_livePreviewCeilingDb:F1} dB)"
             : "RUST LIVE DSP PREVIEW OFF (Bit-Clean Passthrough)";
+    }
+
+    public void SyncLivePreviewFromGenre(GenreProfileDto? genre, string? standard = null)
+    {
+        if (genre is not null)
+        {
+            _livePreviewDeharshDb = genre.DeharshDb;
+            _livePreviewMidHpfHz = Math.Clamp(genre.MidHpf > 10.0 ? genre.MidHpf : 22.0, 18.0, 40.0);
+            _livePreviewSideHpfHz = Math.Clamp(genre.SideHpf > 40.0 ? genre.SideHpf : 130.0, 60.0, 220.0);
+            // Air slope (-3..-6 dB/oct around 16-20 kHz) maps smoothly to a 16 kHz high-shelf (-0.8..-2.8 dB)
+            _livePreviewAirShelfDb = Math.Clamp(genre.AirSlopeDb * 0.35, -3.5, 1.5);
+            _livePreviewExciterMix = Math.Clamp(genre.TransientBoost * 0.65, 0.04, 0.22);
+        }
+
+        string std = (standard ?? genre?.MasteringStandard ?? "club").ToLowerInvariant();
+        if (std is "stage" or "festival")
+        {
+            _livePreviewCeilingDb = -0.38;
+            _livePreviewClipSplitDb = 1.4;
+            _livePreviewReleaseMs = 18.0;
+            _livePreviewDriveDb = 2.0;
+        }
+        else if (std is "streaming_norm" or "spotify" or "apple")
+        {
+            _livePreviewCeilingDb = -1.0;
+            _livePreviewClipSplitDb = 3.5;
+            _livePreviewReleaseMs = 45.0;
+            _livePreviewDriveDb = 0.4;
+        }
+        else if (std is "streaming" or "streaming_loud")
+        {
+            _livePreviewCeilingDb = -1.0;
+            _livePreviewClipSplitDb = 2.8;
+            _livePreviewReleaseMs = 36.0;
+            _livePreviewDriveDb = 1.0;
+        }
+        else
+        {
+            _livePreviewCeilingDb = -1.0;
+            _livePreviewClipSplitDb = 2.6;
+            _livePreviewReleaseMs = 32.0;
+            _livePreviewDriveDb = 1.2;
+        }
+
+        if (IsLiveMasteringPreview)
+            ApplyLiveMasteringPreview();
     }
 
     private void ApplyLiveMasteringPreview()
@@ -289,13 +370,79 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         {
             Enabled = IsLiveMasteringPreview ? 1 : 0,
             HighLpfHz = Math.Clamp(AnalyzerGenreLpfHz, 6000.0, 24000.0),
-            DeharshDb = -1.6,
-            MidHpfHz = 30.0,
-            SideHpfHz = 110.0,
-            DriveDb = 1.5,
-            CeilingDb = -0.3,
+            DeharshDb = _livePreviewDeharshDb,
+            MidHpfHz = _livePreviewMidHpfHz,
+            SideHpfHz = _livePreviewSideHpfHz,
+            DriveDb = _livePreviewDriveDb,
+            CeilingDb = _livePreviewCeilingDb,
             SoftClip = 1,
+            Pad = 0,
+            AirShelfDb = _livePreviewAirShelfDb,
+            ExciterMix = _livePreviewExciterMix,
+            ClipSplitDb = _livePreviewClipSplitDb,
+            ReleaseMs = _livePreviewReleaseMs,
         });
+    }
+
+    public void UpdateSlotLoudnessFromRender(double? origLufs, double? srLufs, double? masterLufs)
+    {
+        var valid = new List<double>();
+        if (origLufs.HasValue && double.IsFinite(origLufs.Value) && origLufs.Value > -60.0) valid.Add(origLufs.Value);
+        if (srLufs.HasValue && double.IsFinite(srLufs.Value) && srLufs.Value > -60.0) valid.Add(srLufs.Value);
+        if (masterLufs.HasValue && double.IsFinite(masterLufs.Value) && masterLufs.Value > -60.0) valid.Add(masterLufs.Value);
+        if (valid.Count < 2) return;
+
+        // Down-only reference: attenuate louder slots to match quietest track (zero clipping risk)
+        double refLufs = valid[0];
+        foreach (double v in valid)
+            if (v < refLufs) refLufs = v;
+
+        _matchGainADb = origLufs.HasValue ? (float)Math.Clamp(refLufs - origLufs.Value, -24.0, 0.0) : 0f;
+        _matchGainBDb = srLufs.HasValue ? (float)Math.Clamp(refLufs - srLufs.Value, -24.0, 0.0) : 0f;
+        _matchGainCDb = masterLufs.HasValue ? (float)Math.Clamp(refLufs - masterLufs.Value, -24.0, 0.0) : 0f;
+        _hasRenderLoudnessGains = true;
+
+        GlobalLoudnessMatchTooltip = $"Cân bằng âm lượng A/B/C về {refLufs:F1} LUFS (A {_matchGainADb:+0.0;-0.0;0.0} dB • B {_matchGainBDb:+0.0;-0.0;0.0} dB • C {_matchGainCDb:+0.0;-0.0;0.0} dB)";
+        ClubStage.SetExternalSlotGains(_matchGainADb, _matchGainBDb, _matchGainCDb, refLufs);
+
+        if (IsGlobalLoudnessMatch)
+            Player.SetLoudnessMatching(true, _matchGainADb, _matchGainBDb, _matchGainCDb);
+    }
+
+    [RelayCommand]
+    private void ToggleGlobalLoudnessMatch()
+    {
+        IsGlobalLoudnessMatch = !IsGlobalLoudnessMatch;
+        _suppressLoudnessSync = true;
+        try
+        {
+            ClubStage.IsLoudnessMatchLocked = IsGlobalLoudnessMatch;
+        }
+        finally
+        {
+            _suppressLoudnessSync = false;
+        }
+
+        if (_hasRenderLoudnessGains)
+        {
+            Player.SetLoudnessMatching(IsGlobalLoudnessMatch, _matchGainADb, _matchGainBDb, _matchGainCDb);
+            StatusBannerMessage = IsGlobalLoudnessMatch
+                ? $"MATCH LUFS ON — Đã cân bằng Gain A ({_matchGainADb:+0.0;-0.0;0.0} dB) / B ({_matchGainBDb:+0.0;-0.0;0.0} dB) / C ({_matchGainCDb:+0.0;-0.0;0.0} dB) chống Loudness Bias"
+                : "MATCH LUFS OFF — Nghe âm lượng thực tế của từng phiên bản A / B / C";
+        }
+        else
+        {
+            Player.SetLoudnessMatching(IsGlobalLoudnessMatch, ClubStage.GainADb, ClubStage.GainBDb, ClubStage.GainCDb);
+            StatusBannerMessage = IsGlobalLoudnessMatch
+                ? "MATCH LUFS ON — Tự áp dụng khi có kết quả Render hoặc Scan QC"
+                : "MATCH LUFS OFF — Nghe âm lượng gốc từng phiên bản";
+        }
+    }
+
+    public void SyncGlobalLoudnessMatchFromClubStage(bool locked)
+    {
+        if (_suppressLoudnessSync) return;
+        IsGlobalLoudnessMatch = locked;
     }
 
     public async Task RefreshHealthSilentAsync()
@@ -321,6 +468,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             VramBadgeText = h.CudaAvailable
                 ? $"{h.VramAllocatedMb:F0} / {h.VramTotalMb:F0} MB"
                 : "N/A";
+            if (!h.RustDspAvailable)
+            {
+                RustBadgeText = "PYTHON FALLBACK";
+                RustEngineTooltip = "CẢNH BÁO: Native Rust DSP sidecar (vexaldsp_native) không khả dụng — đang chạy Python/SciPy fallback chậm hơn. Hãy chạy scripts/build_all.ps1 để khôi phục Rust AVX2+FMA!";
+            }
+            else
+            {
+                RustBadgeText = NativeDspInterop.IsAvailable ? "RUST AVX2+FMA" : "C# + RUST PY";
+                RustEngineTooltip = string.IsNullOrWhiteSpace(h.RustEngineInfo)
+                    ? NativeDspInterop.EngineInfo
+                    : $"{NativeDspInterop.EngineInfo}\nSidecar: {h.RustEngineInfo}";
+            }
             EngineConsole.UpdateHealth(h);
         }
         catch
