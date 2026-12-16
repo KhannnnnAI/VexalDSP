@@ -1,0 +1,310 @@
+================================================================================
+TỔNG HỢP QUY TRÌNH MASTERING HIỆN TẠI — VEXALDSP STUDIO
+================================================================================
+
+1. KIẾN TRÚC TỔNG THỂ (3 TẦNG)
+--------------------------------------------------------------------------------
+Quy trình Mastering (Pha 2) trong dự án vận hành theo kiến trúc 3 tầng:
+- Tầng 1 — Desktop App (C# / Avalonia 12):
+  Giao diện điều khiển chọn thể loại, chuẩn Master, thông số LPF/Crossover/LUFS,
+  gọi local IPC Zero-Copy qua 127.0.0.1:7860, hiển thị tiến trình, bảng QC và
+  nạp trực tiếp vào bộ so sánh A (Orig) / B (48k SR) / C (Master).
+- Tầng 2 — Python AI/DSP Sidecar (ai_sidecar/):
+  Điều phối luồng xử lý trong edm_postprocess.py, áp dụng hồ sơ thể loại từ
+  genre_profiles.py, đo kiểm Club/Stage QC (club_qc_analyzer.py), xuất WAV và
+  qc_metadata.json. Có sẵn fallback thuần Python/SciPy nếu không nạp được Rust.
+- Tầng 3 — Rust Native DSP Core (native_core/):
+  Thực thi toàn bộ thuật toán DSP nặng với độ chính xác float64, xử lý song song
+  Rayon (vexaldsp-dsp-core/src/mastering.rs), expose qua vexaldsp_native.pyd cho
+  Python và vexaldsp_ffi.dll cho Live Preview thời gian thực trong C#.
+
+
+2. CÁC ĐIỂM VÀO (ENTRY POINTS) CỦA QUY TRÌNH MASTERING
+--------------------------------------------------------------------------------
+(1) Full Pipeline (Pha 1 AudioSR + Pha 2 Mastering)
+    - Endpoint : POST /api/v2/upscale-local (server.py -> app.py::inference)
+    - UI       : FullPipelineViewModel.cs
+    - Luồng    : Chạy AudioSR 48 kHz (Dual-GPU RTX + Intel iGPU) -> vá phổ liên
+                 tục Pha 1B -> truyền cặp (Orig, SR_48k) vào
+                 run_edm_mastering_postprocess().
+
+(2) Standalone Mastering (Chỉ chạy Pha 2)
+    - Endpoint : POST /api/v2/master-local (server.py -> app.py::standalone_edm_postprocess_ui)
+    - UI       : StandaloneMasterViewModel.cs
+    - Luồng    : Nhận 2 file có sẵn trên máy (File Gốc giữ Low-Mid + File 48 kHz
+                 SR lấy High-Air) -> chạy run_edm_mastering_postprocess().
+
+(3) Hybrid Visual Fusion Mastering
+    - Endpoint : POST /api/v2/hybrid-local (server.py -> hybrid_fusion.py)
+    - Luồng    : Hợp nhất nguồn HQ + Visual Effect -> chạy cùng hàm
+                 run_edm_mastering_postprocess().
+
+(4) 1-Click QC Auto-Fix (Chuẩn hóa trực tiếp 1 file đơn)
+    - Endpoint : POST /api/v2/auto-fix-qc-local (server.py -> edm_postprocess.py::run_standalone_qc_autofix)
+    - UI       : ClubStageTestViewModel.cs
+    - Luồng    : Bỏ qua bước tách ghép Crossover FIR (vì chỉ có 1 file đầu vào),
+                 chạy thẳng chuỗi: Auto-Trim -> AI HF Ratio Guard -> Pre-Master
+                 Cleanup -> Adaptive Phase Guard -> Mid De-Resonance -> Analog
+                 Exciter -> Resample (nếu cần) -> Closed-Loop Mastering ->
+                 Quantize PCM_16 (nếu cần) -> xuất FIXED_<STD>_*.wav + QC report.
+
+(5) Live Mastering Preview (< 5 ms Real-Time)
+    - Module   : native_core/crates/vexaldsp-dsp-core/src/live_preview.rs
+    - UI/Audio : MainWindowViewModel.cs -> StudioAudioPlayer.cs (WASAPI callback
+                 gọi vexaldsp_ffi.dll)
+    - Luồng    : Xử lý trực tiếp buffer f32 zero-allocation:
+                 High LPF (Butterworth order 4) -> Notch 13.5 kHz (Q=5) ->
+                 Mid HPF (order 3) + Side HPF (order 4) -> Drive -> Soft-Knee
+                 tanh (82% ceiling) / Hard Clamp.
+    - Lưu ý    : Chỉ là bộ nghe thử thời gian thực nhẹ, không bao gồm FIR
+                 1025-tap, De-Resonance, Harmonic Exciter hay vòng lặp LUFS.
+
+
+3. SƠ ĐỒ LUỒNG XỬ LÝ PHA 2 MASTERING (run_edm_mastering_postprocess)
+--------------------------------------------------------------------------------
+[File Gốc (Orig) + File AudioSR 48 kHz (SR)]
+   |
+   +--> Bước 0  : Auto-Trim Đuôi Tĩnh (Extended-Mix-Safe, Triple-Guard)
+   |
+   +--> Bước 1A : Spectral Continuity Repair (STFT 2048/512 vá phổ 18–24 kHz)
+   +--> Bước 1B : Linear-Phase FIR Crossover (1025-tap) + Clean High Artifacts
+   +--> Bước 1C : AI High-Freq Harshness Guard (16–22 kHz vs 4–10 kHz)
+   |
+   +--> Bước 2A : Pre-Master Cleanup (HPF 22Hz / 0.00% DC / LPF / Side HPF / L-R Balance)
+   +--> Bước 2B : Adaptive Phase Guard (Sub Corr 40–120 Hz + Full-Band Stereo Corr)
+   +--> Bước 2C : Tonal Shaping (Dynamic Mid De-Resonance 1.5–4 kHz + Tube/Tape Exciter 3–12 kHz)
+   |
+   +--> Bước 3  : Resample (chỉ chạy nếu xuất 44.1 kHz; mặc định giữ nguyên 48 kHz)
+   |
+   +--> Bước 4  : Dynamic Mastering Vòng Kín (apply_calibrated_mastering)
+   |              - Nominal Pre-Normalize + Exact DC Zero
+   |              - Low-Mid Transient Shaper (+1.5 dB Attack, chuẩn Club)
+   |              - Slow Macro-Leveler (chỉ kích hoạt khi Drop-Int gap quá lớn)
+   |              - SSL Bus Glue Compressor (2:1, 30ms/100ms, sample-accurate)
+   |              - Vòng lặp Secant tối đa 7 vòng:
+   |                  [Stage A] 8x Oversampled Soft-Knee Clipper (Kaiser Polyphase)
+   |                  [Stage B] Post-Clipper Clean LPF (trước Limiter)
+   |                  [Stage C] 4x Oversampled Lookahead True Peak Brickwall Limiter
+   |
+   +--> Bước 5  : Safe PCM_16 Quantization + TPDF Dither + Anti-Flat Enforcer
+   |              (chỉ chạy khi người dùng chọn xuất 44.1 kHz / 16-bit)
+   |
+   +--> Bước 6  : Xuất WAV (mặc định 48 kHz / 24-bit PCM_24)
+                  + Đo toàn bộ QC Metrics (measure_qc_metrics)
+                  + Tự động lưu qc_metadata.json (analyze_club_stage_qc)
+
+
+4. CHI TIẾT KỸ THUẬT TỪNG GIAI ĐOẠN XỬ LÝ
+--------------------------------------------------------------------------------
+[BƯỚC 0] Auto-Trim Đuôi Tĩnh An Toàn cho Extended Mix (trim_trailing_silence_safe)
+- Kiểm tra Triple-Guard trên cửa sổ 100 ms (hop 50 ms):
+  1. Full-band RMS  <= -65.0 dBFS
+  2. Full-band Peak <= -58.0 dBFS
+  3. Sub-band (< 250 Hz) Peak <= -58.0 dBFS
+- Chỉ cắt khi độ dài im lặng chết cuối bài > 3.5 giây (giữ lại tail 1.5s +
+  ngưỡng dư tối thiểu 2.0s). Không bao giờ cắt nhầm outro kick/sub/reverb DJ.
+- Nếu có thông tin beat_sec (từ tempo sync), tự động làm tròn điểm cắt LÊN theo
+  biên beat gần nhất và áp dụng fade-out Hann mượt 50 ms cho cả Orig và SR.
+
+[BƯỚC 1A] Vá Liên Tục Phổ 48 kHz (repair_sr_spectral_continuity)
+- Chạy STFT float32 (n_fft=2048, hop=512, Hann) trên dải >= 8 kHz của file SR:
+  1. Anti-Bulge Natural Tilt: Dập phần gồ cộng hưởng +4..+7 dB của HiFi-GAN ở
+     vùng 18–19.5 kHz theo đường cong rolloff tự nhiên từ băng neo 13.2–15.6 kHz.
+  2. Harmonic-Locked Hole Healing (16.0–23.85 kHz): Tự học độ dốc khỏe mạnh
+     (percentile 75) của chính bài hát; nếu phát hiện lỗ hổng phổ (> 1.2 dB dưới
+     đường mục tiêu), lấp bằng hài âm octave-below (f/2, từ 8.0–11.9 kHz) trộn
+     texture stereo có kiểm soát (55% hài âm + 45% texture, L/R corr ~ +0.65).
+
+[BƯỚC 1B] Ghép Băng Thông Linear-Phase FIR 1025-tap & Làm Sạch Dải Cao
+- Hàm: linear_phase_crossover_merge() & clean_high_artifacts()
+- Cân chỉnh mức SR (calibrate_sr_gain): Đo RMS băng chuyển tiếp ngay dưới điểm
+  cắt [crossover - 3500 Hz .. crossover - 300 Hz] để khớp mức SR với Orig
+  (giới hạn gain 0.25x .. 4.0x), tránh bậc thang mức năng lượng tại điểm cắt.
+- Ghép pha tuyến tính: Dùng FIR Type-I đối xứng 1025 taps (Kaiser beta=8.6,
+  chặn dải dừng > 80 dB) với cặp bổ sung tuyệt đối H_low + H_high = 1 qua FFT
+  convolution zero-phase:
+  * Low-Mid (< crossover_freq) : Giữ nguyên 100% từ File Gốc (Orig).
+  * High-Air (> crossover_freq): Lấy từ File SR đã hiệu chỉnh.
+- Làm sạch dải High-Air (clean_high_artifacts):
+  1. Studio LPF pha 0 theo thể loại:
+     - Nếu cutoff >= 23.2 kHz (chế độ giữ full 24 kHz): BYPASS hoàn toàn LPF.
+     - Nếu cutoff <= 20.0 kHz: Butterworth bậc 1 forward+backward (= 12 dB/oct).
+     - Nếu > 20.0 kHz: Butterworth bậc 3 forward+backward.
+  2. Static Notch tại 13.5 kHz (Q=5, độ cắt theo deharsh_db của thể loại).
+  3. Dynamic De-Harshing (12–16 kHz): So sánh envelope nhanh 5 ms và chậm 50 ms
+     để gọt động vùng chói gắt hi-hat/cymbal.
+  4. Natural High-Air Tilt & Ultrasonic Peak Taming (> 16 kHz): Đo mật độ phổ
+     (PSD chuẩn hóa theo băng thông) trên/dưới 16 kHz, cắt mượt bằng RBJ
+     High-Shelf tại 16.8 kHz nếu vượt air_slope_db, kèm nén mềm tanh các gai
+     siêu âm cô lập (> 16 kHz).
+  5. Transient Punch Re-injection: Bộ phát hiện envelope vi sai nhanh 1.5 ms vs
+     chậm 25 ms bơm lại độ nảy cho cymbal/snare theo transient_boost.
+- Downward Expansion chống nhiễu nền: Ở vùng im lặng thực (< -50 dBFS, cửa sổ
+  RMS 150 ms, tắt hẳn dưới -68 dBFS) mới giảm dải cao AI, giữ nguyên không gian
+  breakdown nhỏ (-35..-48 dBFS).
+
+[BƯỚC 1C] AI High-Freq Harshness Guard (apply_ai_hf_ratio_guard)
+- Bỏ qua hoàn toàn nếu người dùng chọn giữ full 24 kHz (LPF >= 23.2 kHz).
+- Đo tỷ lệ năng lượng dải 16–22 kHz so với 4–10 kHz (gain-invariant).
+- Nếu vượt ngưỡng cho phép (Club: -8.5 dB / Stage: -7.8 dB, hoặc tăng quá
+  +2.4 dB Club / +3.0 dB Stage so với file gốc), tự động đặt RBJ High-Shelf
+  pha 0 tại 15.8 kHz (Q=0.707, tối đa 2 vòng, cắt tối đa 12 dB).
+
+[BƯỚC 2A] Pre-Master Cleanup (apply_pre_master_cleanup)
+- High-Pass Filter pha 0 tại 22 Hz (hoặc theo genre, 24 dB/oct) trên cả L & R
+  kết hợp trừ trung bình DC tuyệt đối (remove_dc_offset_exact) -> DC Offset = 0.00%.
+- Optional Smooth Low-Pass 12 dB/oct pha 0 (mặc định 19.5 kHz cho Melodic
+  Techno; bypass nếu LPF >= 23.2 kHz).
+- Mid/Side Sub-Bass Centering: Cắt kênh Side bằng HPF pha 0 24 dB/oct dưới
+  side_hpf (mặc định 130 Hz Club / 120 Hz Stage / 95 Hz Streaming).
+- Cân bằng Stereo L/R RMS: Đo RMS trên các khung hoạt động (> -45 dBFS, 100 ms);
+  nếu chênh lệch nằm trong 0.015 .. 3.5 dB, hiệu chỉnh đối xứng tối đa +/-1.5 dB.
+
+[BƯỚC 2B] Adaptive Phase Guard (apply_adaptive_phase_guard)
+- Kiểm tra dải Sub 40–120 Hz: Yêu cầu tương quan pha Sub >= 0.92 (Club) hoặc
+  >= 0.85 (Stage) và suy hao Sub khi gộp Mono <= 0.35 dB. Nếu chưa đạt, tự động
+  đẩy Side HPF lên >= 132 Hz.
+- Kiểm tra tương quan pha toàn dải: Nếu full_corr < 0.56, tính hệ số thu hẹp
+  kênh Side theo công thức nghiệm đóng (closed-form, clamp 0.18..1.0) mà không
+  làm ảnh hưởng đến lực Mid.
+
+[BƯỚC 2C] Tonal Shaping
+- Dynamic Midrange De-Resonance (apply_midrange_dynamic_deresonance):
+  * Tính Welch PSD (nperseg=4096, 60s giữa bài) trên tín hiệu mono.
+  * Tìm tối đa 3 đỉnh cộng hưởng hẹp (cách nhau >= 420 Hz) trong vùng 1.5–4.0 kHz
+    vượt đường bao mượt (650 Hz) quá 1.8 dB.
+  * Cắt động tối đa -2.2 dB (tối đa 2.5 dB) theo tỷ lệ envelope nhanh 15 ms vs
+    envelope tham chiếu 90 ms (liên kết stereo). Bài sạch hầu như không bị động tới.
+- Multiband Analog Tube/Tape Even-Harmonic Exciter (apply_analog_harmonic_exciter):
+  * Trích dải nguồn 3.0–12.0 kHz, tạo hài âm bậc chẵn oversampled 2x bằng hàm
+    méo sóng bất đối xứng (0.32*x^2 - 0.05*x^3), khử DC phát sinh.
+  * Lọc băng sạch dải hài âm trong 4.5–18.8 kHz (không lọt xuống sub, không rác
+    > 19 kHz), trộn vào bài gốc với tỷ lệ 12% (Club) hoặc 10% (Stage).
+
+[BƯỚC 3] Resample (Tùy chọn)
+- Mặc định giữ nguyên 48 kHz xuyên suốt (không resample).
+- Chỉ chuyển mẫu 48 kHz -> 44.1 kHz (dùng Rust polyphase resample_stereo_f64)
+  khi người dùng chọn định dạng xuất Legacy CDJ (44.1 kHz / 16-bit).
+
+[BƯỚC 4] Dynamic Mastering Vòng Kín (apply_calibrated_mastering)
+1. Pre-normalize tín hiệu đầu vào về mức nominal 0.85 peak (tránh stall nếu
+   premaster quá nhỏ) và khử DC tuyệt đối.
+2. Pre-Limiter Low-Mid Transient Shaper (60 Hz – 1.2 kHz):
+   - Kích hoạt cho chuẩn Club với +1.5 dB Attack (envelope nhanh 2.5 ms vs chậm
+     28 ms, liên kết stereo) để phục hồi độ nảy Kick/Snare trước khi nén.
+3. Slow RMS Macro-Leveler (100 ms RMS, attack 50 ms, release 280 ms):
+   - Chỉ kích hoạt nếu khoảng chênh (Drop LUFS - Integrated LUFS) quá rộng:
+     * Stage: kích hoạt khi gap > 1.35 LU (GR tối đa 0.6..5.2 dB).
+     * Club : kích hoạt khi gap > 3.20 LU (GR tối đa 0.4..2.0 dB).
+4. SSL-Style Bus Glue Compressor (sample-accurate ở full sample rate):
+   - Ratio 2:1, Attack 30 ms, Release 100 ms, tự cân threshold theo percentile
+     98 của peak 1 ms, auto-makeup theo 50% percentile 75 GR.
+   - Mức nén mục tiêu: 1.2 dB (Club) | 1.5 dB (Stage) | 0.8 dB (Streaming).
+5. Vòng lặp tối ưu đa ràng buộc (tối đa 7 vòng, cập nhật Drive bằng phương pháp
+   cát tuyến Secant, bước tối đa +/-5 dB):
+   - Stage A — 8x Oversampled Soft-Knee Clipper:
+     * Dùng bộ lọc Kaiser Polyphase Sinc (16 taps/phase, beta=7.5) upsample 8x,
+       soft-knee tanh 8%, lọc anti-aliasing FIR (cutoff 0.985*Nyq) rồi decimate.
+     * Trần Clipper đặt cao hơn trần Limiter một khoảng clip_split_db:
+       +2.60 dB (Club/Streaming) | +0.95 dB (Stage).
+   - Stage B — Post-Clipper Clean LPF:
+     * Đặt TRƯỚC Limiter (nếu LPF < 23.2 kHz) để dọn hài âm bậc cao do clipper
+       sinh ra mà không gây Gibbs overshoot vượt trần True Peak.
+   - Stage C — 4x Oversampled Lookahead True Peak Brickwall Limiter:
+     * Đo True Peak 4x cho từng mẫu, safety margin nội bộ -0.04 dB.
+     * Lookahead: 1.2 ms (Club/Streaming) | 0.8 ms (Stage).
+     * Release (sample-accurate): 32 ms (Club) | 14 ms (Stage) | 30 ms (Streaming).
+     * Xác minh lại True Peak 4x cuối chuỗi; KHÔNG BAO GIỜ scale ngược lên.
+   - Cơ chế tự cứu độ nảy (Club): Nếu Drop Crest (200 ms) vẫn < 6.05 dB sau vòng
+     đầu (do nguồn đã bị nén nặng từ trước), tự động bơm thêm +1.4 dB Low-Mid
+     Transient Shaper, tăng clip_split_db lên 3.20 dB và nới release lên 42 ms.
+   - Cơ chế cân Crest (Stage): Tự điều chỉnh clip_split_db (0.10..2.20 dB) và
+     release (10..24 ms) nếu Drop Crest trôi khỏi khung 4.75..5.65 dB.
+   - Hậu kiểm cuối: Khử DC tuyệt đối 0.00% + kiểm tra lại True Peak 4x.
+
+[BƯỚC 5] Lượng Tử Hóa 16-bit An Toàn (_quantize_pcm16_safe — chỉ khi PCM_16)
+- Cộng TPDF Dither 1-LSB xác định (seed cố định).
+- Chạy thuật toán Anti-Flat Enforcer (fast_break_flat_runs): phá các chuỗi mẫu
+  phẳng liên tiếp gần trần bằng vi dịch chuyển xen kẽ 1-LSB (-90.3 dBFS, không
+  nghe thấy) để đảm bảo 0 / 0 clipped samples trên Adobe Audition / iZotope RX.
+- Kiểm tra lại True Peak 4x đảm bảo không vượt trần sau khi dither.
+
+[BƯỚC 6] Xuất File & Kiểm Định QC
+- Xuất WAV vào thư mục riêng đóng dấu thời gian để không bao giờ ghi đè/lỗi khóa:
+  output/<YYYY-MM-DD_HH-MM-SS> - <track_name>/MASTER_<track_name>.wav
+- Mặc định: 48.0 kHz / 24-bit WAV (PCM_24).
+- Tùy chọn: 44.1 kHz / 16-bit WAV + TPDF Dither (PCM_16).
+- Chạy song song measure_qc_metrics() đo các chỉ số:
+  * Integrated LUFS & Drop Short-Term LUFS (95th percentile cửa sổ 3s)
+  * 4x Oversampled True Peak (dBTP), Sample Peak (dBFS), Clipped Samples (L/R)
+  * Max/Min RMS (chuẩn Adobe Audition 200ms), Drop Crest Factor (dB)
+  * DC Offset (L/R %), L/R Average RMS & Dynamic Range Used
+  * Sub Phase Correlation (40–120 Hz), Mono Sub Loss (dB), Side Sub (< 110 Hz)
+  * Low-End Phase Lock (< 100 Hz vs Orig), Spectral Ceiling (kHz), năng lượng &
+    tương quan stereo dải 10–16 kHz và 16–21.5 kHz.
+- Tự động xuất kèm file qc_metadata.json (analyze_club_stage_qc) cho tab
+  Club & Stage Test.
+
+
+5. SO SÁNH CÁC CHUẨN MASTERING (mastering_standard)
+--------------------------------------------------------------------------------
+1) CLUB DJ STANDARD ("club" — Mặc định)
+   - Integrated LUFS : -8.5 LUFS (khung đạt: -9.0 .. -8.0 LUFS)
+   - True Peak (4x)  : <= -1.00 dBTP (khóa nội bộ -1.02 dBTP)
+   - Drop Crest      : Physical >= 6.0 dB (ưu tiên giữ lực nảy Kick/Snare)
+   - Side HPF Sub    : 130 Hz (Sub Corr >= 0.92)
+   - Transient Shaper: +1.5 dB Low-Mid Attack (tự nâng thêm +1.4 dB nếu cần)
+   - Bus Glue        : 1.2 dB GR | Clipper Split: +2.6 dB | Limiter Rel: 32 ms
+
+2) STAGE / FESTIVAL STANDARD ("stage" / "festival")
+   - Drop ST LUFS    : -5.0 LUFS (khung đạt: -5.75 .. -4.45 LUFS)
+   - Integrated LUFS : Khung đạt -6.45 .. -4.55 LUFS
+   - True Peak (4x)  : <= -0.38 dBTP
+   - Drop Crest      : 4.8 .. 5.5 dB (độ đặc sân khấu lớn)
+   - Side HPF Sub    : 120 Hz (Sub Corr >= 0.85)
+   - Bus Glue        : 1.5 dB GR | Clipper Split: +0.95 dB | Limiter Rel: 14 ms
+
+3) STREAMING STANDARD ("streaming")
+   - Loudness        : Theo hồ sơ thể loại (-8.0 / -9.0 / -10.0 LUFS)
+   - True Peak (4x)  : <= -1.00 dBTP (khóa nội bộ -1.02 dBTP)
+   - Side HPF Sub    : 95 Hz (giữ stereo tự nhiên)
+   - Bus Glue        : 0.8 dB GR | Clipper Split: +2.6 dB | Limiter Rel: 30 ms
+
+4) LEGACY ANYMA OVERDRIVE ("anyma_club" — chỉ chạy khi yêu cầu tường minh)
+   - Bus Glue 1.2 dB -> Soft-Knee tanh Drive (tối đa 4.5 dB, 4 vòng lặp theo
+     Drop LUFS) -> trần True Peak mềm tới max_tp_ceiling_dbtp (+2.50 dBTP).
+
+
+6. BẢNG 7 HỒ SƠ THỂ LOẠI MẶC ĐỊNH (ai_sidecar/genre_profiles.py)
+--------------------------------------------------------------------------------
+ID              | Tên hiển thị              | LPF    | Slope  | DeHarsh | Snap | MidHPF | SideHPF | LUFS  | Chuẩn
+----------------+---------------------------+--------+--------+---------+------+--------+---------+-------+----------
+techno_dark     | Techno / Hard Techno      | 18.5k  | -7.0dB | -2.0 dB | 0.22 | 22 Hz  | 130 Hz  | -8.5  | club
+melodic_techno* | Melodic Techno / Afterlife| 19.5k  | -5.2dB | -1.6 dB | 0.18 | 22 Hz  | 130 Hz  | -8.5  | club
+house_groove    | House / Tech House / Deep | 19.8k  | -4.8dB | -1.2 dB | 0.16 | 22 Hz  | 130 Hz  | -8.5  | club
+festival_edm    | Festival EDM / Trance     | 21.6k  | -3.5dB | -1.5 dB | 0.20 | 30 Hz  | 120 Hz  | -5.0  | stage
+bass_dnb        | Bass / Dubstep / DnB      | 20.5k  | -4.5dB | -2.2 dB | 0.24 | 28 Hz  | 125 Hz  | -4.9  | stage
+pop_hiphop      | Pop / Hip-Hop / R&B       | 20.0k  | -4.5dB | -1.0 dB | 0.10 | 26 Hz  |  95 Hz  | -8.0  | streaming
+vocal_acapella  | Vocal / Acapella / Podcast| 18.0k  | -6.5dB | -1.8 dB | 0.05 | 60 Hz  | 100 Hz  | -10.0 | streaming
+
+(* melodic_techno là hồ sơ mặc định của hệ thống. Gợi ý thể loại tự động theo
+BPM và số kênh được tính trong suggest_genre_from_inspection().)
+
+
+7. DANH SÁCH FILE MÃ NGUỒN CHÍNH LIÊN QUAN
+--------------------------------------------------------------------------------
+- Rust DSP Core (Mastering) : native_core/crates/vexaldsp-dsp-core/src/mastering.rs
+- Rust Live Preview (< 5ms) : native_core/crates/vexaldsp-dsp-core/src/live_preview.rs
+- Rust Filters & EBU R128   : native_core/crates/vexaldsp-dsp-core/src/filters.rs
+                              native_core/crates/vexaldsp-dsp-core/src/ebur128.rs
+- Python Mastering Pipeline : ai_sidecar/edm_postprocess.py
+- Python Genre Profiles     : ai_sidecar/genre_profiles.py
+- Python Sidecar API Server : ai_sidecar/server.py
+- Python Orchestration      : ai_sidecar/app.py
+- Club & Stage QC Analyzer  : ai_sidecar/club_qc_analyzer.py
+- C# Full Pipeline UI       : desktop_app/VexalDSP.Studio/ViewModels/FullPipelineViewModel.cs
+- C# Standalone Master UI   : desktop_app/VexalDSP.Studio/ViewModels/StandaloneMasterViewModel.cs
+- C# Club QC & Auto-Fix UI  : desktop_app/VexalDSP.Studio/ViewModels/ClubStageTestViewModel.cs
+- C# Audio Player & Preview : desktop_app/VexalDSP.Studio/Services/StudioAudioPlayer.cs
+- Tài liệu nâng cấp gốc     : docs/architecture/mastering_quality_upgrade.md
+================================================================================

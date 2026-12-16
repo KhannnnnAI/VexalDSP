@@ -47,6 +47,11 @@ public sealed class AudioDspAnalyzerCore : IDisposable
     private readonly float[] _ringR = new float[MaxFft];
     private int _ringWrite;
 
+    // Batched EBU R128 interleaved stereo buffer (reduces P/Invoke from 48,000/sec to ~60/sec!)
+    private const int EbuBatchMaxFrames = 1024;
+    private readonly float[] _ebuBatch = new float[EbuBatchMaxFrames * 2];
+    private int _ebuBatchFrames;
+
     // 6-crossover 7-band energy trackers for vivid scrolling waveform
     private readonly float[] _wbAlpha = new float[6];
     private readonly float[] _wbStateL = new float[6];
@@ -384,6 +389,7 @@ public sealed class AudioDspAnalyzerCore : IDisposable
 
     public void ResetLoudnessWindows(bool resetIntegrated = false)
     {
+        _ebuBatchFrames = 0;
         _ebu.ResetWindows(resetIntegrated);
     }
 
@@ -391,6 +397,7 @@ public sealed class AudioDspAnalyzerCore : IDisposable
     {
         lock (_cfgLock)
         {
+            _ebuBatchFrames = 0;
             _clipLatched = false;
             _dispPeakDbL = -72f;
             _dispPeakDbR = -72f;
@@ -403,6 +410,15 @@ public sealed class AudioDspAnalyzerCore : IDisposable
             Array.Clear(_linHold, 0, _linHold.Length);
         }
         _ebu.ResetWindows(resetIntegrated: true);
+    }
+
+    private void FlushEbuBatch()
+    {
+        int n = _ebuBatchFrames;
+        if (n <= 0) return;
+        _ebuBatchFrames = 0;
+        float tp = _ebu.PushBlockInterleaved(_ebuBatch.AsSpan(0, n * 2), n);
+        if (tp > _blockTruePeak) _blockTruePeak = tp;
     }
 
     /// <summary>
@@ -420,8 +436,11 @@ public sealed class AudioDspAnalyzerCore : IDisposable
         if (absR > _blockPeakR) _blockPeakR = absR;
         if (absL >= 0.995f || absR >= 0.995f) _clipLatched = true;
 
-        float tp = _ebu.PushSample(rawL, rawR);
-        if (tp > _blockTruePeak) _blockTruePeak = tp;
+        int bi = _ebuBatchFrames * 2;
+        _ebuBatch[bi] = rawL;
+        _ebuBatch[bi + 1] = rawR;
+        if (++_ebuBatchFrames >= EbuBatchMaxFrames)
+            FlushEbuBatch();
 
         _blockSqL += rawL * rawL;
         _blockSqR += rawR * rawR;
@@ -433,7 +452,10 @@ public sealed class AudioDspAnalyzerCore : IDisposable
         AccumulateSlice(scopeL, scopeR);
 
         if (_blockSamples >= _emitIntervalSamples)
+        {
+            FlushEbuBatch();
             return ComputeFrame(forceFft: false);
+        }
 
         return null;
     }
@@ -441,7 +463,11 @@ public sealed class AudioDspAnalyzerCore : IDisposable
     /// <summary>
     /// Force-emits an analysis frame immediately with fresh FFT (used by deterministic offline/unit DSP tests).
     /// </summary>
-    public AudioAnalysisFrame ForceComputeFrame() => ComputeFrame(forceFft: true);
+    public AudioAnalysisFrame ForceComputeFrame()
+    {
+        FlushEbuBatch();
+        return ComputeFrame(forceFft: true);
+    }
 
     private void AccumulateSlice(float l, float r)
     {
@@ -1220,16 +1246,17 @@ public sealed class AudioDspAnalyzerCore : IDisposable
         if (count <= 3 || maxDb <= -118f)
             return maxDb;
 
-        // Compute mean power relative to maxDb (numerically exact, avoids underflow)
-        double relSum = 0.0;
+        // Compute mean power relative to maxDb (10^(d/10) == exp(d * ln(10)/10) -> ~6x faster than Math.Pow!)
+        const float ln10Div10 = 0.2302585093f;
+        float relSum = 0f;
         for (int k = b0; k <= b1; k++)
         {
             float delta = magDb[k] - maxDb;
             if (delta > -40f)
-                relSum += Math.Pow(10.0, delta * 0.1);
+                relSum += MathF.Exp(delta * ln10Div10);
         }
 
-        double meanRel = Math.Max(1e-6, relSum / count);
+        double meanRel = Math.Max(1e-6, relSum / (double)count);
         float meanDb = maxDb + (float)(10.0 * Math.Log10(meanRel));
         float crestDb = maxDb - meanDb; // ~6-8 dB for pure random noise across 64 bins; >12 dB for real harmonics
 

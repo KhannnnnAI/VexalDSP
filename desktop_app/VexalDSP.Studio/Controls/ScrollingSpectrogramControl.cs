@@ -45,8 +45,16 @@ public sealed class ScrollingSpectrogramControl : Control
     private readonly WriteableBitmap _bitmap;
     private readonly byte[] _intensity = new byte[TexW * TexH];
     private readonly int[] _pixels = new int[TexW * TexH];
+    private int _writeCol; // Circular column write cursor (eliminates 512 Array.Copy + 368 KB Marshal.Copy/frame!)
     private Point? _hover;
     private double? _pinnedNormY;
+
+    // Cached static grid arrays & FormattedText objects (eliminates per-frame text shaping/allocations at 60 FPS!)
+    private static readonly double[] FreqsLogTall = { 50, 100, 250, 500, 1000, 2000, 4000, 10000, 16000, 20000, 24000 };
+    private static readonly double[] FreqsLogShort = { 100, 500, 1000, 4000, 10000, 16000, 24000 };
+    private static readonly double[] FreqsLinTall = { 4000, 8000, 12000, 16000, 20000, 22000, 24000 };
+    private static readonly double[] FreqsLinShort = { 4000, 10000, 16000, 20000, 24000 };
+    private static readonly System.Collections.Generic.Dictionary<double, FormattedText> CachedGridLabels = new();
 
     private static readonly int[][] Palettes =
     {
@@ -126,7 +134,7 @@ public sealed class ScrollingSpectrogramControl : Control
         InvalidateVisual();
     }
 
-    private void OnFrame(AudioAnalysisFrame? f)
+    private unsafe void OnFrame(AudioAnalysisFrame? f)
     {
         if (IsFrozen || f is null || !f.IsActive || !IsEffectivelyVisible) return;
 
@@ -136,28 +144,35 @@ public sealed class ScrollingSpectrogramControl : Control
         if (src.Length == 0) return;
 
         int[] lut = Palettes[Math.Clamp(PaletteIndex, 0, Palettes.Length - 1)];
+        int col = _writeCol;
 
-        for (int y = 0; y < TexH; y++)
+        using (var fb = _bitmap.Lock())
         {
-            int rowStart = y * TexW;
-            Array.Copy(_intensity, rowStart + 1, _intensity, rowStart, TexW - 1);
-            Array.Copy(_pixels, rowStart + 1, _pixels, rowStart, TexW - 1);
+            byte* basePtr = (byte*)fb.Address;
+            int stride = fb.RowBytes;
+            int colByteOff = col * sizeof(int);
 
-            double normFreq = 1.0 - (y / (double)(TexH - 1));
-            double fIdx = normFreq * (src.Length - 1);
-            int i0 = Math.Clamp((int)fIdx, 0, src.Length - 1);
-            int i1 = Math.Min(src.Length - 1, i0 + 1);
-            float frac = (float)(fIdx - i0);
-            float mag = src[i0] * (1f - frac) + src[i1] * frac;
+            for (int y = 0; y < TexH; y++)
+            {
+                double normFreq = 1.0 - (y / (double)(TexH - 1));
+                double fIdx = normFreq * (src.Length - 1);
+                int i0 = Math.Clamp((int)fIdx, 0, src.Length - 1);
+                int i1 = Math.Min(src.Length - 1, i0 + 1);
+                float frac = (float)(fIdx - i0);
+                float mag = src[i0] * (1f - frac) + src[i1] * frac;
 
-            // True-black noise floor contrast (no artificial 0.80 gamma lift that turned silence purple!)
-            float contrast = MathF.Pow(Math.Clamp(mag, 0f, 1f), 1.08f);
-            byte lvl = (byte)Math.Clamp((int)(contrast * 255f), 0, 255);
-            _intensity[rowStart + TexW - 1] = lvl;
-            _pixels[rowStart + TexW - 1] = lut[lvl];
+                // True-black noise floor contrast (no artificial 0.80 gamma lift that turned silence purple!)
+                float contrast = MathF.Pow(Math.Clamp(mag, 0f, 1f), 1.08f);
+                byte lvl = (byte)Math.Clamp((int)(contrast * 255f), 0, 255);
+                int px = lut[lvl];
+                int idx = y * TexW + col;
+                _intensity[idx] = lvl;
+                _pixels[idx] = px;
+                *(int*)(basePtr + y * stride + colByteOff) = px;
+            }
         }
 
-        FlushBitmap();
+        _writeCol = (col + 1) % TexW;
         InvalidateVisual();
     }
 
@@ -184,24 +199,43 @@ public sealed class ScrollingSpectrogramControl : Control
         }
     }
 
+    private static FormattedText GetCachedGridLabel(double hz, bool isTop)
+    {
+        if (!CachedGridLabels.TryGetValue(hz, out var ft))
+        {
+            string lbl = hz >= 1000 ? $"{hz / 1000.0:0.#}k" : $"{hz:0}";
+            ft = new FormattedText(lbl, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTiny, 8.3, isTop ? TopLabelBrush : LabelBrush);
+            CachedGridLabels[hz] = ft;
+        }
+        return ft;
+    }
+
     public override void Render(DrawingContext ctx)
     {
         double w = Bounds.Width;
         double h = Bounds.Height;
         if (w < 10 || h < 10) return;
 
-        ctx.DrawImage(_bitmap, new Rect(0, 0, TexW, TexH), new Rect(0, 0, w, h));
+        // Draw ring-buffered circular spectrogram in 2 seamless slices (0 CPU pixel shifting!)
+        int split = _writeCol;
+        if (split <= 0 || split >= TexW)
+        {
+            ctx.DrawImage(_bitmap, new Rect(0, 0, TexW, TexH), new Rect(0, 0, w, h));
+        }
+        else
+        {
+            int rightCols = TexW - split; // Oldest columns [split .. TexW) -> draw on LEFT of control
+            double leftDestW = w * (rightCols / (double)TexW);
+            ctx.DrawImage(_bitmap, new Rect(split, 0, rightCols, TexH), new Rect(0, 0, leftDestW, h));
+            ctx.DrawImage(_bitmap, new Rect(0, 0, split, TexH), new Rect(leftDestW, 0, w - leftDestW, h));
+        }
 
         if (ShowFrequencyGrid)
         {
             bool tall = h >= 210;
             double[] freqs = UseLogScale
-                ? (tall
-                    ? new double[] { 50, 100, 250, 500, 1000, 2000, 4000, 10000, 16000, 20000, 24000 }
-                    : new double[] { 100, 500, 1000, 4000, 10000, 16000, 24000 })
-                : (tall
-                    ? new double[] { 4000, 8000, 12000, 16000, 20000, 22000, 24000 }
-                    : new double[] { 4000, 10000, 16000, 20000, 24000 });
+                ? (tall ? FreqsLogTall : FreqsLogShort)
+                : (tall ? FreqsLinTall : FreqsLinShort);
 
             double lastLabelY = double.PositiveInfinity;
             foreach (double hz in freqs)
@@ -210,8 +244,7 @@ public sealed class ScrollingSpectrogramControl : Control
                 double y = isTop ? 1.0 : FreqToY(hz, h);
                 ctx.DrawLine(isTop ? CeilingPen : GridPen, new Point(0, y), new Point(w, y));
 
-                string lbl = hz >= 1000 ? $"{hz / 1000.0:0.#}k" : $"{hz:0}";
-                var ft = new FormattedText(lbl, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoTiny, 8.3, isTop ? TopLabelBrush : LabelBrush);
+                var ft = GetCachedGridLabel(hz, isTop);
                 double drawY = isTop ? 2.0 : Math.Max(1.0, y - ft.Height);
                 if (Math.Abs(drawY - lastLabelY) >= 10.0)
                 {

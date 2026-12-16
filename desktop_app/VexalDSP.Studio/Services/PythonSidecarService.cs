@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -20,6 +21,14 @@ public sealed class PythonSidecarService : IAsyncDisposable
     private CancellationTokenSource? _lifecycleCts;
     private readonly object _gate = new();
     private bool _disposed;
+    private readonly ConcurrentQueue<string> _pendingLogs = new();
+    private readonly Timer _logFlushTimer;
+    private int _logFlushScheduled;
+
+    public PythonSidecarService()
+    {
+        _logFlushTimer = new Timer(_ => ScheduleLogFlush(), null, 120, 120);
+    }
 
     public int Port { get; private set; }
     public string BaseUrl => $"http://127.0.0.1:{Port}";
@@ -220,6 +229,7 @@ public sealed class PythonSidecarService : IAsyncDisposable
         if (_disposed)
             return;
         _disposed = true;
+        try { _logFlushTimer.Dispose(); } catch { }
         await ShutdownAsync().ConfigureAwait(false);
     }
 
@@ -227,12 +237,32 @@ public sealed class PythonSidecarService : IAsyncDisposable
     {
         string formatted = $"[{DateTime.Now:HH:mm:ss}] {line}";
         LogAppended?.Invoke(formatted);
+        _pendingLogs.Enqueue(formatted);
+    }
+
+    private void ScheduleLogFlush()
+    {
+        if (_disposed || _pendingLogs.IsEmpty)
+            return;
+        if (Interlocked.Exchange(ref _logFlushScheduled, 1) != 0)
+            return;
+
         Dispatcher.UIThread.Post(() =>
         {
-            LogLines.Add(formatted);
-            while (LogLines.Count > 1200)
-                LogLines.RemoveAt(0);
-        });
+            Interlocked.Exchange(ref _logFlushScheduled, 0);
+            int added = 0;
+            while (added < 256 && _pendingLogs.TryDequeue(out var line))
+            {
+                LogLines.Add(line);
+                added++;
+            }
+            int excess = LogLines.Count - 1200;
+            if (excess > 0)
+            {
+                for (int i = 0; i < excess; i++)
+                    LogLines.RemoveAt(0);
+            }
+        }, DispatcherPriority.Background);
     }
 
     private static int FindFreeTcpPort()

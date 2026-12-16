@@ -74,6 +74,46 @@ public sealed class MasterMeterBridgeControl : Control
     private static readonly Pen PhaseMinorTickPen = new(new SolidColorBrush(Color.Parse("#475569")), 0.75);
     private static readonly Pen PhaseNeedleGlow = new(new SolidColorBrush(Color.Parse("#55FFFFFF")), 4.0);
     private static readonly Pen PhaseNeedleCore = new(new SolidColorBrush(Color.Parse("#FFFFFF")), 1.8);
+    private static readonly Pen RedTickPen = new(RedSeg, 1.0);
+    private static readonly int[] DbMarks = { -60, -48, -36, -24, -12, -6, 0 };
+
+    // Cached static FormattedText instances (eliminates ~35 text-shaping allocations/frame @ 60 FPS!)
+    private static FormattedText? _ftClipSafe, _ftClipReset;
+    private static FormattedText? _ftStereoTitle, _ftPhaseTitle, _ftL, _ftR;
+    private static FormattedText[]? _ftLufsCaptions;
+    private static FormattedText[]? _ftDbMarks;
+    private static FormattedText[]? _ftPhaseTenths; // index 0..19 corresponds to tenth = -9..+10
+
+    private static void EnsureStaticLabels()
+    {
+        if (_ftClipSafe is not null) return;
+        _ftClipSafe = new FormattedText("MASTER • SAFE", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 8.6, ScaleText);
+        _ftClipReset = new FormattedText("CLIP (RESET)", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 8.6, Brushes.White);
+        _ftStereoTitle = new FormattedText("Stereo Level (L / R)", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, UiHeader, 9.2, BrightText);
+        _ftPhaseTitle = new FormattedText("Phase Meter", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, UiHeader, 9.5, BrightText);
+        _ftL = new FormattedText("L", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoBold, 8.8, BrightText);
+        _ftR = new FormattedText("R", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoBold, 8.8, BrightText);
+        _ftLufsCaptions = new[]
+        {
+            new FormattedText("ST LUFS", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.6, DimText),
+            new FormattedText("MOM LUFS", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.6, DimText),
+            new FormattedText("INT LUFS", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.6, DimText),
+            new FormattedText("RMS dBFS", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.6, DimText),
+        };
+        _ftDbMarks = new FormattedText[DbMarks.Length];
+        for (int i = 0; i < DbMarks.Length; i++)
+        {
+            int db = DbMarks[i];
+            _ftDbMarks[i] = new FormattedText($"{db}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.8, db >= -3 ? RedSeg : ScaleText);
+        }
+        _ftPhaseTenths = new FormattedText[20];
+        for (int idx = 0; idx < 20; idx++)
+        {
+            int tenth = idx - 9; // -9 .. +10
+            string lbl = tenth == 0 ? "0.0" : (tenth == 10 ? "1.0" : $"{tenth * 0.1:0.0}");
+            _ftPhaseTenths[idx] = new FormattedText(lbl, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.6, tenth == 0 ? BrightText : ScaleText);
+        }
+    }
 
     static MasterMeterBridgeControl()
     {
@@ -136,6 +176,7 @@ public sealed class MasterMeterBridgeControl : Control
         double w = Bounds.Width;
         double h = Bounds.Height;
         if (w < 320 || h < 44) return;
+        EnsureStaticLabels();
 
         var f = AnalysisFrame ?? AudioAnalysisFrame.Empty;
 
@@ -146,8 +187,7 @@ public sealed class MasterMeterBridgeControl : Control
         IBrush clipBg = f.IsClipped ? RedSeg : OffSegBrush;
         ctx.DrawRectangle(clipBg, WellBorder, _clipRect, 4, 4);
 
-        string clipLabel = f.IsClipped ? "CLIP (RESET)" : "MASTER • SAFE";
-        var clipFt = new FormattedText(clipLabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 8.6, f.IsClipped ? Brushes.White : ScaleText);
+        var clipFt = f.IsClipped ? _ftClipReset! : _ftClipSafe!;
         ctx.DrawText(clipFt, new Point(_clipRect.X + (_clipRect.Width - clipFt.Width) * 0.5, _clipRect.Y + (_clipRect.Height - clipFt.Height) * 0.5));
 
         double lufsTop = _clipRect.Bottom + 4;
@@ -161,16 +201,10 @@ public sealed class MasterMeterBridgeControl : Control
             3 => f.RmsFastDb,
             _ => f.ShortTermLufs,
         };
-        string modeCaption = LoudnessMode switch
-        {
-            1 => "MOM LUFS",
-            2 => "INT LUFS",
-            3 => "RMS dBFS",
-            _ => "ST LUFS",
-        };
+        int capIdx = LoudnessMode is >= 1 and <= 3 ? LoudnessMode : 0;
         string lufsStr = activeLufs <= -69f ? "--.--" : $"{activeLufs:F2}";
         var lufsVal = new FormattedText(lufsStr, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoBold, 14.5, CyanText);
-        var lufsLbl = new FormattedText(modeCaption, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.6, DimText);
+        var lufsLbl = _ftLufsCaptions![capIdx];
         ctx.DrawText(lufsVal, new Point(lufsRect.X + (lufsRect.Width - lufsVal.Width) * 0.5, lufsRect.Y + 3));
         ctx.DrawText(lufsLbl, new Point(lufsRect.X + (lufsRect.Width - lufsLbl.Width) * 0.5, lufsRect.Bottom - 12));
 
@@ -192,8 +226,7 @@ public sealed class MasterMeterBridgeControl : Control
         ctx.DrawRectangle(WellBg, WellBorder, well, 5, 5);
 
         // Header row: STEREO OUT (L / R) + live Peak L/R readout
-        var titleFt = new FormattedText("Stereo Level (L / R)", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, UiHeader, 9.2, BrightText);
-        ctx.DrawText(titleFt, new Point(well.X + 8, well.Y + 2.5));
+        ctx.DrawText(_ftStereoTitle!, new Point(well.X + 8, well.Y + 2.5));
 
         string peakTxt = (f.PeakDbL <= -65f && f.PeakDbR <= -65f)
             ? "-∞ dBFS"
@@ -214,8 +247,8 @@ public sealed class MasterMeterBridgeControl : Control
         var rectL = new Rect(barX, barsTop, barW, laneH);
         var rectR = new Rect(barX, barsTop + laneH + laneGap, barW, laneH);
 
-        var lFt = new FormattedText("L", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoBold, 8.8, BrightText);
-        var rFt = new FormattedText("R", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoBold, 8.8, BrightText);
+        var lFt = _ftL!;
+        var rFt = _ftR!;
         ctx.DrawText(lFt, new Point(well.X + 9, rectL.Y + (laneH - lFt.Height) * 0.5));
         ctx.DrawText(rFt, new Point(well.X + 9, rectR.Y + (laneH - rFt.Height) * 0.5));
 
@@ -224,12 +257,12 @@ public sealed class MasterMeterBridgeControl : Control
 
         // Horizontal dB scale marks (-60 .. 0 dB)
         double tickY = rectR.Bottom + 1.5;
-        int[] marks = { -60, -48, -36, -24, -12, -6, 0 };
-        foreach (int db in marks)
+        for (int i = 0; i < DbMarks.Length; i++)
         {
+            int db = DbMarks[i];
             double x = DbToX(db, barX, barW);
-            ctx.DrawLine(db >= -3 ? new Pen(RedSeg, 1.0) : PhaseTickPen, new Point(x, tickY), new Point(x, tickY + 3.5));
-            var ft = new FormattedText($"{db}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.8, db >= -3 ? RedSeg : ScaleText);
+            ctx.DrawLine(db >= -3 ? RedTickPen : PhaseTickPen, new Point(x, tickY), new Point(x, tickY + 3.5));
+            var ft = _ftDbMarks![i];
             double lx = Math.Clamp(x - ft.Width * 0.5, barX, barX + barW - ft.Width);
             ctx.DrawText(ft, new Point(lx, tickY + 3.5));
         }
@@ -276,8 +309,7 @@ public sealed class MasterMeterBridgeControl : Control
         ctx.DrawRectangle(WellBg, WellBorder, well, 5, 5);
 
         // Header matching reference image: "Phase Meter" (left) + live numeric correlation (right)
-        var titleFt = new FormattedText("Phase Meter", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, UiHeader, 9.5, BrightText);
-        ctx.DrawText(titleFt, new Point(well.X + 10, well.Y + 2.0));
+        ctx.DrawText(_ftPhaseTitle!, new Point(well.X + 10, well.Y + 2.0));
 
         float ph = Math.Clamp(f.PhaseCorrelation, -1f, 1f);
         IBrush phColor = ph >= 0.25f ? GreenSeg : (ph >= 0f ? AmberSeg : RedSeg);
@@ -344,8 +376,7 @@ public sealed class MasterMeterBridgeControl : Control
                 if (!denseLabels && (tenth % 2 != 0) && tenth != 10)
                     continue;
 
-                string lbl = tenth == 0 ? "0.0" : (tenth == 10 ? "1.0" : $"{tenth * 0.1:0.0}");
-                var ft = new FormattedText(lbl, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MonoSmall, 7.6, tenth == 0 ? BrightText : ScaleText);
+                var ft = _ftPhaseTenths![tenth + 9];
                 double lx = Math.Clamp(tx - ft.Width * 0.5, barRect.Left, barRect.Right - ft.Width);
                 ctx.DrawText(ft, new Point(lx, tickTop + 4.5));
             }

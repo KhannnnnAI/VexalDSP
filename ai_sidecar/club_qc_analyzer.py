@@ -147,6 +147,11 @@ def _measure_ai_hf_ratio_db(stereo_48k: np.ndarray, sr: int = TARGET_SR) -> Tupl
     """
     if len(stereo_48k) < 2048:
         return 0.0, -90.0, -90.0
+    if _HAS_RUST_DSP and _rust_dsp is not None and hasattr(_rust_dsp, "measure_ai_hf_ratio_db"):
+        r_db, hi_db, lo_db = _rust_dsp.measure_ai_hf_ratio_db(
+            np.ascontiguousarray(stereo_48k, dtype=np.float64), int(sr)
+        )
+        return round(float(r_db), 2), round(float(hi_db), 2), round(float(lo_db), 2)
     nyq = 0.5 * sr
     hi_top = min(22000.0, nyq * 0.965)
     sos_mid_hi = signal.butter(4, [4000.0 / nyq, 10000.0 / nyq], btype="bandpass", output="sos")

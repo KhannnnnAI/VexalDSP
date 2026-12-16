@@ -103,6 +103,33 @@ public sealed class EbuR128Meter : IDisposable
     }
 
     /// <summary>
+    /// Processes a batch of interleaved stereo samples `[L0, R0, L1, R1, ...]` in a single P/Invoke call.
+    /// Reduces managed-to-native transitions from 48,000/sec down to ~60/sec!
+    /// </summary>
+    public unsafe float PushBlockInterleaved(ReadOnlySpan<float> interleaved, int frames)
+    {
+        if (frames <= 0 || interleaved.Length < frames * 2)
+            return 0f;
+
+        if (_useNative && _nativeHandle is not null && !_nativeHandle.IsInvalid)
+        {
+            fixed (float* ptr = interleaved)
+            {
+                return NativeDspInterop.ebu_meter_process_interleaved(
+                    _nativeHandle.DangerousGetHandle(), ptr, frames);
+            }
+        }
+
+        float maxTp = 0f;
+        for (int f = 0; f < frames; f++)
+        {
+            float tp = PushSample(interleaved[f * 2], interleaved[f * 2 + 1]);
+            if (tp > maxTp) maxTp = tp;
+        }
+        return maxTp;
+    }
+
+    /// <summary>
     /// Processes one stereo sample pair and returns instantaneous 4x oversampled True Peak linear amplitude.
     /// </summary>
     public float PushSample(float rawL, float rawR)
